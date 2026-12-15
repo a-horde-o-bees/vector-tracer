@@ -567,7 +567,7 @@ async def main():
         q = await ctx.new_page(); e4 = []; q.on('pageerror', lambda e: e4.append(str(e))); q.on('console', lambda m: e4.append(m.text) if m.type == 'error' else None)
         await q.goto(page_url('cat.html')); await q.evaluate('localStorage.clear()'); await q.reload(); await settled(q)
         base = open(os.path.join(ROOT, 'test/fixtures/cat.baseline.svg')).read()
-        await q.click('#tab-source')
+        await q.click('#tab-source'); await q.wait_for_selector('#detectGroup', state='visible')   # the panel shows a moment after its tab is clicked
         check(await q.is_visible('#detectGroup') and await q.is_hidden('#d-colors') and await q.is_disabled('#dReset'), 'Detection group; no color tolerance on one ink; Reset off at the defaults')
         vals = [await q.input_value(f'#d-{k}') for k in ('fit', 'corner', 'speck')]
         check(vals == ['2.5', '12', '4.7'] and await q.inner_text('#dNoise') == '0.16' and await q.inner_text('#dFitPx') == '0.40', f'defaults shown ({vals}, noise {await q.inner_text("#dNoise")} px)')
@@ -661,7 +661,7 @@ async def main():
         print('detection settings and holes (bee)')
         await q.goto(page_url('bee.html')); await q.evaluate('localStorage.clear()'); await q.reload(); await settled(q)
         bee0 = await q.evaluate('window.__svg()'); n_obj = len(await objs(q))
-        await q.click('#tab-source'); check(await q.is_visible('#d-colors') and await q.input_value('#d-colors') == '28', 'color tolerance shown for several colors')
+        await q.click('#tab-source'); await q.wait_for_selector('#detectGroup', state='visible'); check(await q.is_visible('#d-colors') and await q.input_value('#d-colors') == '28', 'color tolerance shown for several colors')
         await q.screenshot(path=f'{SHOTS}/bee-source-detect.png')
         await q.fill('#d-fit', '2'); await change(lambda: q.press('#d-fit', 'Enter'), 'bee fit 2.0')
         await q.fill('#d-fit', '3'); await change(lambda: q.press('#d-fit', 'Enter'), 'bee fit 3.0')
