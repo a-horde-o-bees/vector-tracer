@@ -1,0 +1,650 @@
+# Notes for the next engineer
+
+smoothtrace used to be a Python tracer that wrote one explorer page per image, with the fitter in the
+page. It is now all JavaScript: the page opens any image, traces it, fits it and exports it in the
+browser. The Python package lives on in `reference/` only as the oracle the tests compare against.
+
+The tracer was ported so that it produces the same data the Python tracer gave the old page, number for number.
+The fitter (`src/fit.js`) was moved out of the old page verbatim, and its piece fit, candidates, corners and
+refinement still are. Deliberate changes since, all asked for by the owner: the regions model (several
+colors; it extends the fitter with `src/fitopen.js` and did not change any closed-outline result, tagged
+`regions-done`); the best-fit rule (below), which changed best-fit counts and so the recorded SVGs; and corners at
+bends (below), which changed the corners found and so the recorded SVGs again (branch `ui-tabs`, with the tabbed
+page, counts below best fit worked out ahead, pinch zoom and the guide page).
+The rule that governs now: **results are deterministic and recorded** (`test/fixtures/*.baseline.svg`, re-made with
+`node tools/make_svg_fixtures.mjs` only after a deliberate change), and every piece of a best fit is within its
+tolerance.
+
+## Data flow
+
+```
+image file bytes
+  -> src/png.js decodePNG (PNG, exact) | canvas (other formats)        RGBA pixels
+  -> src/regionmodel.js traceImage() (a generator: yields so the page stays responsive)
+       analyseSteps (regions.js): palette, labels, color regions
+       one flat ink on transparency -> src/trace/trace.js trace(): ink, exactly as before   -> { kind: 'ink', D }
+       several colors -> traceRegions(): planar.js partition + planarMap, meeting points
+                         merged, region loops, palette, noise floor                     -> { kind: 'regions', R }
+ink:     src/model.js createModel(D) -> one fit.js Shape per outline -> fitting -> svg.js svgText()
+regions: src/regionmodel.js createRegionModel(R) -> compute(M): shown lines, anchors, through lines, one fitter
+         per line (fitopen.js OpenShape, or fit.js Shape for a closed loop) -> fitting -> svgRegions(M)
+fitting: Shape.buildGen() in slices, scanBest(), place()   (app.js fitShapes; cli.mjs: fitShape)
+```
+
+Page data `D` (ink): `w, h` (cropped canvas, source px), `palette` ('#rrggbb'), `background` (palette index or
+-1), `step` (0.5), `noise` (noise floor, px), `shapes[]`: `p` (samples, px x100, x,y interleaved),
+`c` (corner sample indices), `cand` (candidate indices), `parent`, `fill`, `hidden` ('small' or ''),
+`z`, `ell` (circle/ellipse or null), `lines` ([start, end, dx, dy]), `j` (corners as crossings, fields as
+in `reference/smoothtrace/explore.py _junction`). The JS trace adds `crop`, `rgba` and `ink` for drawing.
+`trace()` still has the old stacked path for several colors (`loadRegions`); the page no longer uses it, but
+the tests (fixtures from the Python reference) and `cli.mjs --stacked` do.
+
+## Module map
+
+| file | what |
+|---|---|
+| `src/png.js` | PNG to RGBA as Pillow's `convert('RGBA')` (no gamma/ICC, no premultiplication; tRNS; 16-bit keeps the high byte). Inflate is passed in: `DecompressionStream` in the browser, `zlib` in Node |
+| `src/num.js` | numpy/Python arithmetic where it matters: `rint` (half to even), `npRound` (numpy `round`), `pyRound` (Python `round(x, n)`, exact via BigInt), glibc's `hypot` (ported, bit-exact), a correctly rounded cube, numpy's pairwise `sum`, `linspace`, `median` |
+| `src/trace/resize.js` | `cv2.resize(..., INTER_CUBIC)` by an integer factor: 8-bit fixed point; float32 |
+| `src/trace/gaussian.js` | `cv2.GaussianBlur(src, (0,0), sigma)`: 8-bit bit-exact fixed point; float32 |
+| `src/trace/morph.js` | 3x3/7x7 rectangle min/max, 5x5 ellipse open/close on 0/1 masks |
+| `src/trace/contours.js` | `findContours` (Suzuki-Abe, `CHAIN_APPROX_NONE`; list, external, ccomp) and `contourArea` |
+| `src/trace/components.js` | `connectedComponentsWithStats`, OpenCV's label order |
+| `src/trace/ellipse.js` | `fitEllipse` (float32 points) |
+| `src/trace/fill.js` | `fillPoly` (LINE_8, integer vertices), `pointPolygonTest` |
+| `src/trace/regions.js` | port of `regions.py`: palette, labels, components, stacking, layer coverage |
+| `src/trace/trace.js` | port of `core.load` and everything under it; returns the page data |
+| `src/trace/planar.js` | port of `planar.py` (regions with shared edges and vertices); `partitionSteps` is the same as a generator |
+| `src/prep.js` | outline prep: `resample`, `smooth`, `round2`, `corners`, `lines`, `ellipse`, `candidates`, `junctions`, `shapeNoise`, `noiseFloor`, `prepare`; for open lines `resampleOpen`, `smoothOpen`, `cornersOpen`, `linesOpen`, `candidatesOpen`, `endDirection`, `prepareOpen`, and `junctions(..., open)` |
+| `src/fit.js` | the fitter (`class Shape`): piece fit and refinement from the old page; the best-fit rule, the table, kept pieces (`memo`), `deepenGen` |
+| `src/fitworker.js`, `fitworker-entry.js` | fitting in a Web Worker: `runJob` (also used by the tests), the worker's message loop |
+| `src/fitopen.js` | `OpenShape`: the fitter for a line with two fixed ends (no wrap-around, given end directions) |
+| `src/regionmodel.js` | the regions model: `traceImage`, `traceRegions`, `compute`, joining, `svgRegions`, settings v3 |
+| `src/svg.js` | SVG text, export frame, paint order (from the old page) |
+| `src/model.js` | page state without the DOM: shapes, palette, choices (`settings` / `applySettings`), restacking, working files, base64, pixel hash |
+| `src/app.js`, `app.css`, `index.html` | the page (see "The page" below) |
+| `src/ui/dock.js` | the frames: the artwork and the Source, Shapes, Export panels with dockview-core (see "Libraries") |
+| `src/ui/layerdrag.js`, `src/ui/drag.js` | dragging layers in the target selector with @dnd-kit/dom; the sensors (as mind-meld's `lib/drag.ts`) |
+| `src/guide.html` | the guide: a page of its own, written next to each build and carried inside it |
+| `build.mjs` | single-file build with esbuild (`bundle()`, `dockviewCss()`, used by the build test) |
+| `cli.mjs` | command line |
+
+What changed in the fitter when it moved (the diff is printed in the commit that added `src/fit.js`):
+the noise floor is `this.noise` (passed to the constructor) instead of the page constant `NOISE`; paths
+are made through `Shape.path` (the page sets it to `d => new Path2D(d)`); the traced outline's `dense`
+path and the area-match measurement moved to the page (`app.js`). Later: the best-fit rule and the table (see
+"The best-fit rule" below), kept pieces (`memo`), and `open` outlines through `OpenShape`.
+
+## The best-fit rule
+
+Before: every count was solved from very low up, over a table of pieces missing by up to 40x the noise floor,
+and best fit was the fewest points whose least-error outline missed by under 2.5x noise, or came within 15% of
+the lowest miss reached. The chart and slider that needed every count are gone, so now (`Shape.buildGen`, `solve`):
+
+- **Best fit** is the fewest points for which no piece misses the outline by more than TOL = 2.5x the noise floor
+  (`SETTLE`), never fewer than the structural points (one per corner drawn sharp, two per rounded corner, pins);
+  among outlines with that count, the one with the least total error (the same dynamic programme). If no outline
+  gets under TOL, TOL is raised by 15% (`ESCALATE`) until one does; `tolUsed` records it (on the cat and the bee no
+  shape or line needed it).
+- **The table** only holds pieces within the cutoff (TOL); others are stored as unusable. A row of the table stops
+  after 3 pieces in a row that miss by more than 3x the cutoff (`Shape.LOOK`, `Shape.FAR`). Stopping at the cutoff
+  itself was measured unsafe (`tools/measure/lookahead.mjs`: on the cat it missed 5857 of 107449 usable pieces
+  and changed 11 best-fit counts); at 3x it misses 148 on the cat and changes no count (2 outlines differ
+  slightly), 1 on the bee and changes nothing; 4x would miss 42 and change nothing at all, at 20% more time.
+- **Refinement** (nudging points off the candidate grid) never takes a piece past the cutoff its count was solved at.
+- **+ above best fit** comes from the same table (more layers of the programme), up to the old stop rule (error
+  at 0.9x noise, or adding points stopped helping).
+- **− below best fit** needs worse pieces. `lowerGen()` doubles the cutoff and rebuilds the table (reusing every
+  kept piece), up to 40x noise (`PRUNE`), while the fewest points found so far still has an RMS error within
+  `CEIL` = 5x the noise floor; it then keeps the counts from best fit down to the fewest within 5x noise (the old
+  points slider's start, commit 99fb09e "slider floor at 5x noise"; that is the "noise ceiling" used here) and sets
+  `floor`, so nothing lower is offered. The page runs it for every outline in the background right after best fit
+  is shown (in the workers, op `'lower'`, or here in 15 ms slices), selected outline (or picked line) first, so −
+  is instant once that pass has reached the outline; before that, − runs it for that outline on demand (`want`, as
+  before). A refit (a corner switched) throws the lower counts away; the pass picks the outline up again when the
+  refit is done. `deepenGen(k)` (one count, on demand) is still there for the worker op `'deepen'` and its test.
+  `model.js settle` (the command line) lowers the same way, so an offset survives corner changes.
+- **Kept pieces** (`memo`, key a x n + b -> [error, largest miss]) replace the earlier table reuse: a refit after a
+  corner or pin change keeps every piece whose inputs did not change (`validMemo`), a wider table reuses the
+  narrower one's pieces, and a worker's pieces are put in here.
+
+Measured at the best-fit rule change, before corners at bends (Node, best fit per shape or line; `tools/measure/bestfit.mjs`):
+
+| | cat before | cat after | bee before | bee after |
+|---|---|---|---|---|
+| points in the SVG | 414 | 403 | 291 | 276 |
+| pieces over the tolerance | (rule allowed up to 15% over the lowest) | 0 | | 0 |
+| fit time, Node, one core | 22.1 s | 9.3 s | 6.6 s | 4.1 s |
+| rendered mismatch vs source (`tools/measure/accuracy.py`) | 3240 px, 533 wrong px, largest miss 0.90 px | 3294 px, 663, 0.90 px | 329 px, 9, 1.00 px | 338 px, 9, 1.00 px |
+
+On the cat the owner's reference shapes (head = shape 2, eye = 7, an L = 18, the A = 21, inside of the A = 34) come
+out identical, point for point. Changed: the frame (shape 1) keeps 13 points with its largest miss down from 0.43 to
+0.40 px (it was over the tolerance of 0.40 before); shapes 5, 8, 9, 10, 15, 20, 29 lose 1 to 4 points each with
+their largest miss now at the tolerance (about 0.40 px) instead of well under; shapes 6 and 13 gain one.
+
+### What the counts below best fit cost (asked by the owner)
+
+Measured on this 2-core machine (`tools/measure/timing.py`, headless Chrome; Node single core with
+`/tmp`-style scripts calling `Shape.lower()`):
+
+| | cat | bee |
+|---|---|---|
+| best fit shown after (fit, 2 workers / none) | 5.4 s / 8.9 s | 2.2 s / 3.4 s |
+| background pass until every outline has its lower counts (2 workers / none) | 8.4 s / 10.9 s | 1.1 s / 1.9 s |
+| the same work in Node, one core | 13.6 s (fit 8.9 s) | 2.3 s (fit 3.7 s) |
+| counts made available below best fit, all outlines | 44 | 51 |
+| 3 x − below best fit (after the pass; before this change: on demand) | 0.27 s (was 1.4 s) | 0.19 s (was 0.8 s) |
+
+Best fit appears as fast as before (the pass starts after it); the page answers within 7 ms with workers and within
+50 ms without while the pass runs. On the cat most of it is the frame (shape 1, 7273 samples): 11 s of the 13.6 s
+in Node, its widest table (40x noise) to reach 10 points from 16. Stopping table rows earlier for these wider
+tables (`Shape.FAR` 1.2 to 3) made no difference to the time, so it was left as is.
+
+## Corners at bends
+
+The owner saw corners missed where a straight run meets a curve, or two curves meet, with a rounding wider than
+about 3 px (the frame's right foot, the eye's left tip, the bottoms of the body shapes, the tail meeting the body,
+the ends of every C). Corners used to be found only by a turn of 50 degrees within ±1.5 px (`corners`) or as the bend
+between two straight runs. `prep.js bends()` now finds them at several scales: at sample i and half-length s (3, 4,
+6, 8, 11, 15 samples, so stretches of 3 to 15 px), the turn T of the tangent across [i - s, i + s] must be at least 35
+degrees, and the turn across each side (2s samples beyond each end) at most 0.35 T, scaled down by 3.5 px / R once
+the stretch's mean radius R is over 3.5 px; a stretch with R over 12 px is never a bend. Smaller scales are taken
+first; a larger stretch that overlaps a bend already found is skipped (it would be two corners as one, such as the
+two corners of a C's cap). The bend's position is where half its turn is done.
+
+`junctions()` (with `PREP.bends`, on in use) takes each bend that is not near an old-style corner and not inside a
+straight run: one inside the gap between two straight runs is that pair's corner (unless the gap is much longer than
+the bend, a curve and then a corner); the others are spots of their own, with a straight run as a side when its end
+is within reach. Then the existing side fits, crossing, radius and acceptance. The acceptance changed, with bends on:
+a bend corner may take up to 0.6 of the outline to the next corner (instead of half of each side's fitted length:
+the C's cap is mostly rounding), the rounding may fit within 2.5x noise instead of 1.75x (the eye's crescent tip), a
+corner whose sides meet exactly at two runs' ends (gap 0) is kept (the synthetic rectangles' corners were lost), and
+a rounding wider than 12 px is a curve, not a corner, however it was found (the rounded squares in the synthetic
+images had 1 or 2 of their 4 corners found; now none, consistently). With `PREP.bends` off, the corners are exactly
+the Python reference's, and `test/trace.test.mjs` checks that.
+
+Results (corners per outline, before -> after; `tools/measure/bestfit.mjs` gives the totals):
+
+- cat (shape numbers as on the page): 1 frame 1 -> 4 (both feet, inner and outer side); 2 head 0 -> 7; 3, 4 inner
+  ears 1 -> 4, 0 -> 3; 5 left eye 1 -> 2 (now like 7, the right eye, 2); 6 right body 0 -> 6 (bottom left, bottom right
+  where the flat bottom meets the tail's curve, the tail meeting the body, and three at the neck); 8 nose 1 -> 2;
+  9, 11 whiskers 1 -> 2; 10 left body 1 -> 5 (both bottom corners); 15 K 9 -> 12; 20, 23, 29 the C's 1, 2, 1 -> 4 each;
+  27 the second L 4 -> 6 (now like the other L's, 6); 33 the last E 11 -> 12 (now like the other E, 12). Unchanged:
+  the L (18) 6, the A (21) 8, inside the A (34) 3, the O's, the N, I's, T's, V, the hyphen. Total 123 -> 167. Three
+  existing corners moved slightly (12, 16, 17: radius 3.5-4.1 -> 4.5-5.2, the same place).
+- Known asymmetry left: the head's right jaw (where the side meets the whisker bar) is not found, the left is; on the
+  right a small notch sits in the rounding and the fitted radius comes out 0 with a poor fit.
+- bee (regions, corners in the lines shown at start): 8 -> 19, mostly the square ends of the abdomen stripes (two
+  corners each) and the head's lower corners; its eyes, oval with soft ends, now have none (one had one, of radius 13).
+- synthetic: `three` 2 -> 4 (the square's four corners), `stripe` 1 -> 4 (the bar's four corners), `shapes` and
+  `hole` 2 -> 0 and 1 -> 0 (rounded squares of radius 14 and 22: curves), `split` 0 -> 0.
+- best fit: cat 403 -> 427 points, largest miss 0.402 -> 0.404 px (tolerance 0.404); bee (regions) 276 -> 287,
+  largest miss 0.365 -> 0.367 px. More points because a rounded corner costs two points.
+
+## Detection settings (branch `detect-settings`)
+
+The Source tab's Detection group (`src/detect.js`: defaults, ranges, what a working file keeps, the tracer's options).
+At the defaults every result is exactly as before (the fixtures are unchanged; `test/detect.test.mjs` and the UI test
+check Reset gives the recorded SVG byte for byte).
+
+| setting | default | where it acts | a change does |
+|---|---|---|---|
+| fit tolerance | 2.5 x noise | `Shape.settle` (was the constant `SETTLE`), sent to workers in the job | refit every outline (kept pieces reused: `table(cut)` at the new cutoff) |
+| largest corner rounding | 12 px | `bends(p, open, rmax)` and the acceptance in `junctions(..., rmax)` | corners found again (`model.js setCorner`, `regionmodel.js setRegionCorner`), refit the outlines whose corners changed |
+| smallest shape kept | the image's own | ink: `trace()` option `speckArea` (px of area; default `minArea` x height², as before); regions: `traceRegions` `speckArea` (default 6 px, the specks merged into the color around them) | trace again |
+| color tolerance | 28 | `regions.js palette(..., merge)` through `partitionSteps` (regions only; the row is hidden for one ink) | trace again |
+
+- Smallest shape kept is shown in px across: the side of a square of the same area (the cat's default is 4.7 px:
+  22.4 px of area). Stepping or typing within half a step of the default gives the default itself (null), so the
+  default behaviour is kept exactly.
+- **Corner rounding over 12.** `bends()` only looks at stretches up to 15 samples, too short to hold a wider rounding,
+  so for rmax over the default larger scales (20, 27, 36...) are added until one holds a right angle of radius rmax
+  (`bendScales`). A rounding that wide on a pixel grid often contains a short straight run (its 45 degree part); for a
+  bend found at those scales, a straight run shorter than the bend's own stretch does not hide it and does not pair
+  with its neighbours as a corner (`swallowed`). At rmax 12 or less neither applies. The rounded square (radius 14) in
+  `shapes.png` gets its 4 corners from 20 px; the square of radius 22 in `hole.png` needs 25.
+- **What is kept.** Fit tolerance: every choice (it is a refit). Corner rounding: corners you switched go to the new
+  corner within 6 samples (`detect.js mapCorners`); those with no corner left are counted and the page says so. Trace
+  again, ink: the outlines are the same, so every choice carries shape by shape (`carryInk`); a shape that became, or
+  stopped being, too small starts as found, and the page says how many. Regions: if the regions come out the same
+  (count, area within 2%, box within 1.5 px) every choice carries over (line choices too when the edges are the same);
+  otherwise only the export options, and the page says what was reset (`carryRegions`).
+- **The page.** Changes apply 350 ms after the last step (`detectSoon`). A refit goes through the usual fitting run (a
+  change during it joins it and restarts the outlines it touches), with progress and Stop. A trace again runs in
+  slices while the old shapes stay shown; a newer change that needs a trace starts it over; Stop cancels it and puts
+  the settings back; a fit or corner change made meanwhile is applied when it is done. Hooks: `window.__detect()`,
+  `window.__settled()`, `window.__choices()`, `window.__timing.detect`.
+- **Kept** in the working file as `detect` (only the settings not at their default; absent means defaults; no version
+  change) and in the browser's autosave (read before tracing). `cli.mjs`: `--fit-tolerance`, `--corner-rounding`,
+  `--smallest`, `--color-tolerance`, over a working file's own.
+- The lower limit for − (`CEIL`, 5x the noise floor, RMS) is unchanged and not a setting.
+
+Measured (Node, one core, `tools/measure/detect.mjs`; largest miss = the largest of every outline's best fit):
+
+| | fit 2.0 | fit 2.5 | fit 3.0 |
+|---|---|---|---|
+| cat points / largest miss (limit) | 449 / 0.393 px (0.323) | 427 / 0.404 px (0.404) | 417 / 0.473 px (0.485) |
+| bee points / largest miss (limit) | 327 / 0.294 px (0.294) | 287 / 0.367 px (0.368) | 259 / 0.440 px (0.441) |
+
+At 2.0 the cat's K (shape 15) cannot get within 0.323 px with its 23 structural points, so the rule raises its
+limit to 0.428 px (two 15% steps); every other outline is within 0.323 px. Corners: cat 163 / 167 / 167 at 8 / 12 /
+20 px; bee 16 / 19 / 21.
+
+Headless Chrome on this machine, 2 workers (page time from applying the change to fitted; plus the 350 ms wait):
+fit tolerance 0.7-1.2 s on the cat, 0.7-0.8 s on the bee; corner rounding 0.25-0.3 s on the cat, 0.06 s on the bee;
+trace again 9.3-9.6 s on the cat (trace 4.5 s, fit 5 s), 4.9-7.0 s on the bee.
+
+## Cut-outs
+
+Before this branch, a cut-out (ink: a shape inside another with no fill, written into its parent's path as a hole)
+had a row of its own with a drag handle. Dragging it moved the row anywhere in the list and changed its layer number,
+but the SVG did not change at all (the hole stays in the parent's path). If it was given a color afterwards it was
+painted at that remembered layer: dragged below its parent first, it was painted under the now solid parent and could
+not be seen. A nested shape with a color was painted at its own layer, not above its parent by rule (only ties go by
+depth); initially its layer is its depth, so it starts above.
+
+Now (`app.js innerOf`, `isCut`, `rowOrder`, `liftOut`; regions `holeParents`): a cut-out is listed indented under the
+shape it is in, with no handle (it moves with that shape; the parent's handle drags the group), still with its
+checkbox, swatch and eye, and can be selected and have its points and corners changed. In Fill, a shape inside another
+gets a "Cut out" button (no fill) instead of the checker block; others get "No fill". A color makes it a layer of its
+own (a top-level row); if it is not painted above the shape it is in, it is placed right above it. "Cut out" nests it
+again. Drag and arrow keys work over the rows with a handle (`tops()`).
+
+Regions: a region or your shape sits in a hole of another when its one outer loop is exactly an inner loop of the
+other's outline (a shown one first, then your shape, then the smallest, when several have that hole). Only those are
+offered "Cut out" and nested when unfilled: in the regions model the hole is always part of the outer region's path,
+so the inner region with no fill shows what is behind, which is what a cut-out means. On the bee that is regions 10
+and 11 (in 17) and 16 (in 23), all filled at the start, so nothing is nested until you choose Cut out; in
+`shapes.png` the transparent region 1 in region 5 is nested from the start. Regions with no fill elsewhere (not
+exactly a hole of one object) keep a plain "No fill" and stay top-level rows.
+
+## Type scale and layer list
+
+Four font sizes, as CSS variables (`--fs-s` 12, `--fs-m` 14, `--fs-l` 16, `--fs-xl` 20 px) in `app.css` and the
+guide: small labels, notes, tags and the opacity number on a color block; body, controls and the panels' tabs (form
+controls too, which otherwise keep the browser's 13.33 px; dockview's own 13 px is set to `--fs-m`); the target
+selector, the point count, % match and the Export readouts; the title. The Points group is − count +,
+with % match and Best fit below. The layer list is top layer first (as Photoshop, Illustrator, Figma and Inkscape list
+layers) with "Top" and "Bottom" at its ends.
+
+## Workers
+
+The page fits in Web Workers when it can: a pool of min(hardwareConcurrency, 4), started from the bundled source of
+`src/fitworker-entry.js` (the build inlines it as `window.__WORKER_SRC`) through a Blob URL, which works from
+`file://`. A worker gets the outline's page data, its choices and the pieces already kept, fits every piece the
+table needs (and the deeper tables for the counts below best fit: op `'lower'`), and sends the pieces back with progress on the
+way; the page puts them into its own fitter and builds and solves there, finding every piece already fitted. Same
+code and numbers, so the result is identical with and without workers (`test/workers.test.mjs`; in Chrome the
+SVGs match too, `tools/measure/timing.py`). If a Worker cannot be made (or fails), fitting falls back to the
+page's own slices. `#noworkers` in the URL forces that. Stop terminates the busy workers and starts new ones.
+
+The old page never had a click handler on the circle/ellipse button ("Write as a circle" / "Fit with
+curves instead"). The new page has one. The old page also did not save choices to the browser right
+after fitting; neither does the new one, so shapes left unfitted by Stop are not remembered as hidden.
+
+## The page
+
+`src/app.js`, one file, in sections: opening and tracing; fitting (`fitShapes`: workers or slices, one run at a
+time, changes join the running one); the background pass for counts below best fit (`lowerStart`, `lowerKick`,
+`lowerStep`: it only runs when no fitting run is going, uses the same workers, and is restarted from `finish()`);
+the canvas (drawing, picking, pointers); the panel; the Shapes tab; the Export tab; hooks.
+
+- **Frames** (`src/ui/dock.js`, see "Libraries"). The artwork (`#stage`) and the three panes are dockview panels. The
+  panes keep their ids; while a pane's tab is not in front it waits in a hidden element in the document (the
+  renderer's `onHide`/`onShow` move it), so `getElementById` always finds its controls and a tab keeps its scroll
+  position. Before an image is open, Shapes and Export show a short note instead of their groups (`.app.open`).
+  `setTab(t)` is `dock.show(t)`. A pane wider than 700 px shows its groups side by side (a container query).
+- **The canvas follows its frame.** A `ResizeObserver` on the stage sizes the canvas to the frame times the device
+  pixel ratio and moves the view by half the change, so the picture keeps its centre; a 0 x 0 size (the stage
+  parked for a moment while dockview rebuilds a layout) is ignored.
+- **Targets.** `targets` is a Set of `ALL`, `BG` or shape/region objects; `sel` is the one object when exactly one is
+  selected (corner marks, − and +, % match, the picked line). Corners, Fill and Best fit act on every target (All:
+  every shape); − and + only on `sel` (regions: the picked line, `selLine`). Clicking the artwork selects one.
+- **Layers.** The list is paint order reversed, built as blocks: a layer's row and the cut-outs nested under it
+  (`.lblock`), so the parent and its cut-outs drag as one and no gap between them is offered. Dragging is
+  `src/ui/layerdrag.js` (dnd-kit, below); the drop calls `moveLayer(o, to)`, as do the arrow keys on a focused handle:
+  the moved shape's `z` goes between its new neighbours' (or every layer is numbered when the neighbours tie), then the
+  distinct `z` values are renumbered keeping ties, because the ink SVG writes shapes that share a layer, depth and
+  color as one path (so an untouched file stays byte for byte the same). Cut-out shapes (holes) are listed too:
+  they are part of their parent's path unless they get a fill of their own. While a drag is on, the list is not drawn
+  again (`listDirty`); it is when the drag ends. A nested row has no handle column; its elbow (`::before`, and
+  `::after` to carry the line on past it to a later sibling) is drawn in `--ink`, the muted line color.
+- **Pointers on the artwork.** A map of active pointers: one pointer drags (pans) or clicks; a second starts a
+  pinch, which zooms about the midpoint and keeps the artwork point under it under the moving midpoint (so two
+  fingers also pan); no click fires until every finger is up. A trackpad pinch arrives as `wheel` with `ctrlKey`
+  (more gain than the scroll wheel); Safari's `gesture*` events are handled too.
+- **Guide.** The Guide link opens `guide.html` in a new tab; a single-file build opens its embedded copy from a
+  Blob; if `window.open` returns nothing, the guide shows in a dialog (an iframe).
+- **Groups.** Source: SVG Tracer file (Open working file, `workNote`), Image, Show, Detection. Export: SVG Tracer
+  file (Choices as text, Save working file), Canvas (frame, square, padding, close seams), SVG export (stats, the
+  SVG-only options, Copy / Save SVG, size), Image export. A group's button is in a `.foot` row, its last child
+  (the UI test checks it). Close seams went to Canvas, not SVG export, because the image is drawn from the same SVG
+  and seams show in it too; decimals, minify, ids, title and the inherited color do not reach the image.
+- **Image export** (`src/raster.js` for the numbers, `imageOf()` in app.js for the drawing). The settings live in
+  the export options as `X.raster` (`readRaster` validates; absent = defaults), so the working file, the browser
+  autosave, `carryInk` / `carryRegions` and Choices as text carry them with no extra code; `svgText` and
+  `svgRegions` never read them, so no SVG changes. `rasterBox` gives the box (null w / h: the frame's own size;
+  with `match`, h follows w), `placeArt` the artwork's place (fit, centred, margin = % of the limiting side,
+  taken off every side), `rasterSvg` rewrites the root's `viewBox`/`width`/`height` so the SVG *is* the whole
+  image at W x H: drawn at its own size into a W x H canvas (after a fillRect for JPG or a chosen color) it is
+  rasterized at the target size, never a scaled bitmap. The SVG drawn is written with prec 2, no minify, no ids, no
+  title and no inherited color (the real color). Which formats the browser can write is found once with
+  `toDataURL` on a 1 x 1 canvas; `toBlob` is checked again (a blob of another type is an error). Sizes are
+  clamped to 8..8192 per side; with `match` both sides shrink together.
+- **Product name.** `src/name.js` `APP_NAME`; `build.mjs` replaces `%APP_NAME%` in `src/index.html` and
+  `src/guide.html` (`named()`), and app.js uses it for the document title and the working file's name
+  (`<stem> SVG Tracer.json`). Served from `src/` without a build, app.js replaces the tokens in the page itself;
+  the raw guide then shows `%APP_NAME%`.
+
+## Libraries (branch `helper-libs`)
+
+Until this branch the project had no dependencies. The owner asked for the panel and drag libraries of their other
+project, mind-meld (React: `dockview-react` 8.11.1, `@dnd-kit/react` 0.5.3). This page is plain JavaScript, so it uses
+their framework-free cores: **dockview-core 8.11.1** and **@dnd-kit/dom 0.5.3** (and `@dnd-kit/abstract` 0.5.3 for the
+vertical-axis modifier), pinned exactly; `overrides` keep `@dnd-kit/{abstract,collision,geometry,state}` at 0.5.3 as
+in mind-meld's lockfile. All MIT (`THIRD-PARTY.md`). `@headless-tree/core` was not added: the layer list is one level
+of nesting with a fixed rule (cut-outs under the shape they are in), which the blocks below cover without a tree model.
+Only page code (`src/app.js`, `src/ui/`) imports them; `test/build.test.mjs` walks the imports of the command line,
+the worker and every Node test and fails on any package import, so `node --test` and `node cli.mjs` run without
+`node_modules` (checked by moving `node_modules` aside: all pass, the two build tests skip).
+
+- **dockview** (`src/ui/dock.js`). `createDockview` with a theme of our own (`dv-theme-app`: dockview's variables set
+  from the page's `--surface-*`, `--text-*`, `--border`, `--series-1`, so light and dark follow the page; tabs at
+  `--fs-m`, 36 px), a tab renderer that is just the title (no close button), no context menu, no floating groups (and
+  no popout windows: never called). The artwork's group has its header hidden and `locked = true` (splits around it
+  only, never a tab in it) and a minimum of 40% of the dock each way (`setConstraints` with functions), so it stays
+  the largest. Delete or Backspace on a tab (dockview's close keys) is swallowed; if a panel were removed anyway the
+  starting layout is rebuilt. The layout is saved on every change as `api.toJSON()` in `smoothtrace:layout` and
+  restored with `fromJSON` (a layout that does not hold exactly the four panels, or fails to load, is dropped).
+  Without one, the old `smoothtrace:panel` anchor (right, left, bottom) picks the side of the starting layout once,
+  and is removed. Under 700 px wide (`NARROW`) the layout is built fixed (artwork over the panels' tabs) with
+  `disableDnd`, and nothing is saved; going wide again restores the saved layout. Tabs are dockview's: `role=tab`,
+  roving tabindex, arrow keys, Enter. dockview's mouse drags are HTML5 drag and drop (`dndStrategy` 'auto'; touch and
+  pen use pointer events); the stage's own file drop now ignores drags that carry no files.
+  dockview's stylesheet only ships inside its standalone build (`dist/dockview-core.js`, as a string it injects); the
+  module build the page bundles has none, so `build.mjs dockviewCss()` reads it from there, minifies it and inlines it
+  before `app.css`. Content renderer `onHide`/`onShow` park and return each pane (see "The page").
+- **dnd-kit** (`src/ui/layerdrag.js`, `src/ui/drag.js`). A `DragDropManager` with mind-meld's `DRAG_SENSORS` (mouse:
+  start after 5 px, so a click on a handle stays a click; touch: hold 250 ms within 5 px; keyboard), the default
+  plugins with `Feedback` (the block itself is lifted, a hidden placeholder keeps its place; no drop animation, since
+  the list is redrawn in its new order), `AutoScroller` (the list scrolls near its edges), `Accessibility` (our
+  announcements and instructions) and `RestrictToVerticalAxis`. Each block is a `Draggable` with its row's handle;
+  there are no droppables: the gap is worked out from the pointer against the middles of the other blocks (dnd-kit's
+  collision detection answers "which item", not "which gap"), and a 2 px line in `--series-1` (with a ring at its
+  start, like a text caret's) is placed in that gap; none is shown where the block already is. With the keyboard
+  (Space or Enter picks up) the sensor's moves are prevented and each arrow moves the line one gap; Space or Enter
+  drops, Escape cancels, and the handle keeps the focus. Arrow keys alone on a handle still move one layer at once.
+
+## Build
+
+`build.mjs` bundles `src/app.js` and `src/fitworker-entry.js` with esbuild (`buildSync`, IIFE, minified, es2022)
+and inlines the page script, dockview's stylesheet, `app.css`, the worker's source and the guide into `index.html`
+as classic scripts (so it works from `file://` and as one file with no siblings). esbuild is loaded only when a
+build is made (`createRequire`), so importing nothing else from it needs `node_modules`. The worker bundle must
+contain no library (the build fails otherwise). Licence notices: esbuild's metafile lists every bundled file; the
+packages they come from are read (name, version, licence, the licence file) and written as a `/*! ... */` comment at
+the top of the page script. Minifying does not change the numbers: the page's SVGs are byte for byte the recorded
+cat and, for the bee, what `node cli.mjs export` writes (both checked in the UI test).
+
+Sizes (bytes; gzip -9 in brackets), before this branch -> now:
+
+| file | `main` | `helper-libs` |
+|---|---|---|
+| `dist/index.html` | 417,527 (130,260) | 873,066 (223,160) |
+| `dist/cat.html` | 2,531,420 (1,707,902) | 2,986,959 (1,799,712) |
+| `dist/bee.html` | 454,744 (159,565) | 910,283 (252,567) |
+
+The libraries are the difference: dockview-core is about 381 KB of minified script (it has little to tree-shake: the
+dock component pulls in most of it), dnd-kit with its signals about 95 KB, dockview's stylesheet about 110 KB
+minified; minifying the page's own code with esbuild saved about 20 KB. Page load (headless Chrome, median of 5,
+`loadEventEnd`): `index.html` 74 -> 128 ms, `cat.html` 192 -> 237 ms (about 35 ms more script to parse and run).
+
+`--image` / `--work` embed a file as `window.__PRELOAD = { name, type, data (base64), work }`; the page
+opens it on load. Every build carries the guide as `window.__GUIDE` (and `window.__SINGLE` for `--image`/`--work`
+builds, whose Guide button then opens it from a Blob), and writes `src/guide.html` next to the output.
+Hooks for tests: `window.__ready` (true once fitting is done, false while refitting), `window.__lowered` (every
+outline has its counts below best fit), `window.__timing` ({trace, fit, lower, join} ms), `window.__svg()` (the SVG
+as exported), `window.__image()` (the image Save image makes: size, type, W, H), `window.__raster()` (the image settings, the box
+and the artwork's place), `window.__canWrite()` (formats the browser can write), `window.__marks()` (screen positions of the
+corner diamonds), `window.__outlinePoint()` (a point on the selected outline), `window.__objs()` (every shape or
+region: name, hidden, z, fill, corners and how they are drawn, points, best fit, lowest count), `window.__layers()`
+(names, top layer first), `window.__targets()`, `window.__view()`, `window.__workers()`, and for regions
+`window.__lines()` (the selected object's lines, a screen point on each), `window.__regionPoint(r)` (a screen point
+inside region r), `window.__regionAt(x, y)`. `window.__noPopups = true` makes the Guide show over the page.
+
+## Working file
+
+Pins are gone from the page. Files that have them still open: the pins are left out, and the page says how many
+(`model.js pinsIn`); new files do not write them. The fitter still supports pins (`refit.test.mjs` uses them).
+
+Version 2 (ink images): the choices as before (`image`, `shapes`, `offset`, `pins` (no longer written), `corners`,
+`background`, `hidden`, `curves`, `colors`, `opacity`, `fill`, `order`, `export`) plus
+`format: "smoothtrace working file"`, `version: 2` and `imageFile: { name, type, data (base64 of the
+original file bytes) }`. Opening one needs nothing else. Both versions keep the image export settings in `export.raster` (`{ format, w, h, match,
+margin, solid, bg, quality }`, see `src/raster.js`); a file without them gets the defaults, and the version numbers
+did not change (an older page ignores the key). A file without `imageFile` (the old format, also
+legacy keys `points` and `dropped`) applies to the image that is open, if its shape count matches.
+
+Version 3 (multi-color images, `model: "regions"`): `regions` (count), `background`, `colors`, `opacity`,
+`hidden` (region numbers), `fill` (per region), `yourShapes` ([{ n, members (region numbers), fill, hidden }]),
+`order` (paint order, bottom first: `r<number>` and `s<n>`), `lines` ({ key: { offset, corners ('s'/'r' per
+corner), pins (sample indices), curves } }) and `export` (with `seams`). A line's key is its edges in the
+planar map with directions, in its canonical direction (`o:12+.13-` open, `c:7+` a closed loop); the edge
+numbers are the planar map's own, so they are stable for the same image. Line choices are kept for lines not
+shown at the moment too, so hiding and showing again brings them back. A version 1 or 2 file for a multi-color
+image (the old stacked shapes) cannot map onto regions: its colors (when the palette has the same size) and
+export options apply, and the page says what was not carried over.
+
+The browser keeps choices per image in `localStorage` under `smoothtrace:<hash of the decoded pixels>` (ink) or
+`smoothtrace:r:<hash>` (regions); the image itself is never stored there.
+
+## Tests
+
+- `node --test` runs `test/*.test.mjs` (about 3.5 minutes on 2 cores; `fit.test.mjs` fits all three images; no
+  `npm install` needed):
+  - `opencv.test.mjs`: the OpenCV ports on random cases recorded from OpenCV (`fixtures/opencv.json.gz`)
+  - `png.test.mjs`: decoded pixels against Pillow's (sha256)
+  - `trace.test.mjs`: every field of every traced shape against the Python page data, for the three
+    images and for the bee traced as dark ink on a light ground (a path none of them takes on its own); junctions
+    against Python with bends off, and against `fixtures/<image>.junctions.json.gz` with bends on
+  - `planar.test.mjs`: label map, regions, vertices and edges against `planar.py`
+  - `fit.test.mjs`: pixels to best-fit SVG, byte for byte the recorded SVG (the multi-color images through
+    the old stacked path, which the page no longer uses: it pins the fitter and the tracer)
+  - `workers.test.mjs`: a fit done through `runJob` (what a worker runs) gives the same table and outlines as a
+    fit on the page, also two counts below best fit; fitting is deterministic
+  - `refit.test.mjs`: a refit after a switched corner or an added pin (reusing pieces) is identical to a fresh fit
+  - `regions.test.mjs`: the regions model on the bee and `split`, `three`, `stripe`, `hole` (made by drawing at 8x
+    and box-filtering down): shared lines identical (reversed) in both neighbours' exported path data, every
+    outline closed, joining the split disc gives the circle, joining a bee wing dissolves the meeting points
+    between its pieces and runs smoothly through the stripe crossings, through lines have no kink (under 1 degree)
+    and corners are corners (over 20 degrees), working file v3 round trip and the note for an old file
+  - `workfile.test.mjs` as before
+  - `build.test.mjs`: the build is one file with nothing loaded from elsewhere, dockview's stylesheet inlined, every
+    bundled library's licence notice in it, a worker with no library in it (skipped, saying why, without esbuild);
+    and, without anything installed, that the command line, the worker and every Node test import no package
+  - `detect.test.mjs`: the detection settings: defaults and clamping, each setting's effect (fit tolerance 2 on the
+    cat: at least as many points, every miss within 2x noise but where the rule raises it; corner rounding 20 finds
+    the rounded square's corners in `shapes.png`; smallest shape and color tolerance traced again), a change on a
+    fitted model identical to fitting with it from the start, choices carried over, regions in holes, the working
+    file and the command line
+- `python3 test/browser/ui_test.py` drives the built page in headless Chrome (Python Playwright, Chrome
+  at `/usr/bin/google-chrome` or `--chrome PATH`). Build `dist/index.html`, `dist/cat.html` and `dist/bee.html`
+  first. About 11 minutes (it also changes each detection setting, checks cut-out nesting and that only the four font
+  sizes are used, docks panels left and at the bottom, drags a divider, reloads, resets, narrows the window, and
+  checks after each that the canvas is sharp, Fit centres the image and a click still selects; `--no-shots` skips the
+  36 screenshots of every tab of the cat and the bee, light and dark, desktop, phone and panels at the bottom; the
+  few of docking, a layer drag in progress, the nested cut-outs and the opacity number are always taken).
+  Screenshots land in `/tmp/smoothtrace-ui/`. Touch drags and pinches are synthetic PointerEvents
+  (`pointerType: 'touch'`, `isPrimary` for the first finger, which dnd-kit requires) dispatched in the page; a
+  layer's touch drag waits 300 ms after the finger goes down (the hold). A trackpad pinch is a WheelEvent with
+  `ctrlKey`. Panel tabs are dragged with the real mouse (Chrome runs dockview's HTML5 drag and drop under
+  Playwright). Hooks: `window.__dock()` (narrow, the panels in each group, which is in front, each group's box),
+  `window.__art()` (the artwork's size).
+- `tools/measure/seams.mjs` + `seams.py` (seams between touching colors, rsvg and Chrome at 1x and 2x) and
+  `tools/measure/accuracy.py` (rendered SVG against the source) are measurements, not tests.
+- `python3 reference/make_fixtures.py [--svg]` regenerates the fixtures from the Python reference
+  (`--svg` drives the old page to capture its SVGs). The test images are in `test/images/` (`cat.png` is
+  the No-Kill Cat Collective logo, `bee.png` an opaque multi-color icon, `shapes.png` synthetic).
+
+## Parity with the Python reference (measured)
+
+For all three test images (cat: 34 shapes, ink path; bee: 37 shapes, regions path with a background;
+test shapes: 5 shapes, regions path), and for the bee forced through the dark-ink path (11 shapes), every
+field of the page data is identical: number and order of
+shapes, palette, background, canvas size, and per shape every outline sample (px x100), corner,
+candidate, straight run, ellipse, nesting, fill, stacking and junction field. Two exceptions, neither of
+which reaches the fitter's output:
+
+- **Noise floor**: within 4e-14 relative (cat 2.47e-14, test shapes 1.61e-14, bee 2.2e-15, bee as dark
+  ink 3.6e-14). The noise
+  floor is built from cubic Bezier fits whose numpy code computes `t**3`; numpy here uses its own AVX-512
+  (SVML) `pow`, which is not correctly rounded, and the port uses a correctly rounded cube. The Python
+  result itself depends on the CPU, so there is no single "right" value to match. The SVGs are identical.
+- **Signed zeros**: 7 line-direction components in the cat are `-0` here and `0` in Python (the principal
+  direction is computed from a 2x2 covariance instead of an SVD). JSON writes both as `0`.
+
+End to end, until the best-fit rule changed (tag `regions-done` and before), the best-fit SVGs for the three
+images were byte-identical to the old page's (cat 414 points, bee 480, test shapes 16), in Node and in headless
+Chrome, and an old choices-only working file gave the same SVG as the old page. Since then the fixtures are this
+code's own (cat 403, bee stacked 452, test shapes 17).
+
+### Things that had to be exactly right (and why)
+
+- **Rounding ties.** Smoothed samples are rounded to 0.01 px, and many land exactly on x.xx5 (the
+  resampled points sit on a 1/8 px grid). So the smoothing must reproduce numpy's convolution exactly:
+  a plain left-to-right sum, and the Gaussian taps must be glibc's `exp` values (V8's `Math.exp` differs
+  in the last bit for two of the five taps; they are pinned in `prep.js`).
+- **Contour start points.** Sample indices are used everywhere (corners, candidates, junctions, pins in
+  saved working files), so the border follower reproduces OpenCV's start pixel, direction and output
+  order exactly. OpenCV 5 pads the image instead of clearing its edge pixels as 4.x did.
+- **Connected component order** decides region stacking ties: 8-connected labels follow OpenCV's
+  block-based scan (2x2 blocks, block rows top to bottom), 4-connected ones raster order.
+- **Summation order** in numpy: `sum()` is pairwise (`num.js npSum`); reductions over the last axis of
+  length 2-4 are sequential; numpy's `hypot` is glibc's (ported bit-exactly in `num.js`).
+- **OpenCV float arithmetic** (this reference build: OpenCV 5.0.0 with AVX-512 dispatch and IPP): the
+  float bicubic upscale is exact when the vertical pass is two fused multiply-adds added together; the
+  float Gaussian is exact with a fused row pass and a symmetric fused column pass. Both differ by one
+  float32 rounding in a band at the image border (OpenCV's border code sums in another order); in use
+  that band is always the crop's empty margin. The 8-bit paths are exact everywhere.
+- **Line directions.** A straight run's ends are trimmed where the outline leaves it by 0.15 px, and on
+  runs along the image border samples sit exactly 0.15 px off. The direction must have a cross component
+  as tiny as numpy's SVD gives (about 1e-32), not the 6e-17 an angle through cos/sin leaves, or the trim
+  stops a sample early and the run misses its corner. `prep.js principal()` takes the eigenvector form.
+- **Python's `round(x, n)`** rounds the exact binary value (so `round(2.675, 2)` is 2.67), unlike numpy's
+  `round`; both are used in the reference and both are reproduced.
+
+### Where exactness could still break
+
+- Images whose blurred mask has values within a float32 rounding of the 128 threshold (the cat has 3
+  values within 1e-3 of it; none is that close).
+- A different reference build (another OpenCV version or CPU) would itself give slightly different
+  float results; the fixtures are what this machine's reference produced.
+- Non-PNG images go through the browser's decoder (`createImageBitmap` with `premultiplyAlpha: 'none'`,
+  `colorSpaceConversion: 'none'`, then a 2D canvas). Opaque images are exact to the decoder; pixels with
+  partial alpha can lose precision because canvas storage is premultiplied. JPEG decoders also differ
+  slightly between browsers and Pillow. PNGs are decoded in JS precisely to avoid this.
+
+## Performance (headless Chrome on this 2-core machine)
+
+| image | trace | fit | corner switch | 3 x − below best fit | best-fit points |
+|---|---|---|---|---|---|
+| cat, before the regions work | 3.7 s | 19.8 s | seconds (blocking) | instant | 414 |
+| cat, `regions-done` | 4.4 s | 23.4 s | 0.1 s | 0.4 s | 414 |
+| cat, now, 2 workers | 4.2 s | 5.8 s | 0.08 s | 1.4 s | 403 |
+| cat, now, no workers | 4.2 s | 9.4 s | 0.07 s | 1.5 s | 403 |
+| bee, stacked (before regions) | 2.3 s | 19.5 s | | | 480 |
+| bee, regions, `regions-done` | 4.9 s | 6.1 s | 0.1 s | 0.35 s | 291 |
+| bee, regions, now, 2 workers | 4.7 s | 2.3 s | 0.09 s | 0.8 s | 276 |
+| bee, regions, now, no workers | 4.6 s | 3.6 s | 0.1 s | 0.8 s | 276 |
+| cat, `ui-tabs`, 2 workers | 4.5 s | 5.4 s (+ 8.4 s lower counts, in the background) | 0.18 s | 0.27 s | 427 |
+| cat, `ui-tabs`, no workers | 4.5 s | 8.9 s (+ 10.9 s) | 0.14 s | 0.24 s | 427 |
+| bee, `ui-tabs`, 2 workers | 4.7 s | 2.2 s (+ 1.1 s) | 0.11 s | 0.19 s | 287 |
+| bee, `ui-tabs`, no workers | 4.7 s | 3.4 s (+ 1.9 s) | 0.11 s | 0.20 s | 287 |
+| cat, `helper-libs`, 2 workers (5 runs, alternating with `main`: median trace 4.62 s vs 4.52 s) | 4.4-5.1 s | 4.7-5.4 s (`main` 4.9-5.8 s) | | | 427 |
+| bee, `helper-libs`, 2 workers | 4.9-5.8 s | 1.9-2.3 s | | | 287 |
+
+Bee points are the points in the SVG (a line two regions share counts twice). On `ui-tabs` the − steps are timed
+after the background pass for the counts below best fit (before it, − worked them out when asked). The cat's
+corner switch is on its biggest outline with corners, which is now the frame (it had no switchable corner
+on its right foot before). Joining the bee's left wing (five
+regions) and refitting the new lines takes about 0.3 s; tracing the regions is longer than tracing ink because the
+map is cut at 4x for every region. Timings from `tools/measure/timing.py` on this 2-core machine.
+
+Tracing runs in slices on the main thread (a Worker would not load from `file://` in the single-file
+build); the longest single slice of tracing the cat is about 0.35 s (in Chrome). What made the trace fast enough: binary
+morphology on 0/1 masks, and the float blur skipping windows whose inputs are all the same value (their
+result is the same value for every such window, so it is computed once; results are unchanged). Images
+with more pixels than 4096 x 4096 are refused (tracing works at 4x).
+
+## The regions model
+
+`src/regionmodel.js`. The owner's decisions, and how they are met:
+
+- **Regions are building blocks and stay as generated.** `planar.js` gives regions, edges (crack polylines at
+  4x, so 0.25 px steps) and vertices. Nothing is combined. Edges no longer than 2.5 px whose ends are within
+  1.5 px are dropped and their ends merged into one meeting point (a crossing of two lines comes out of the
+  label map as two vertices under a pixel apart). Each region's outline is a set of loops of half-edges with the
+  region on the left (`cycles`; where a region touches itself at a point, the sharpest left turn is taken).
+- **Shared boundaries match.** `compute(M)` works out what is shown: an edge is active if it is on the outline of a
+  visible region or shape (the background is a rectangle and has no outline). A vertex with three or more active
+  edges is an anchor; with two it dissolves. A line (stretch) is a maximal run of active edges between anchors,
+  or a closed loop. Its canonical direction is the smaller of its two edge sequences; it is prepared once
+  (`prepareOpen`, or `prepare` for a loop) and fitted once, and an outline that runs it the other way reverses
+  the fitted pieces exactly (`partSegs`), so the numbers in the two paths are the same.
+- **Corners where lines meet; smooth through.** End directions come from a quadratic through the first 1 to 8
+  px of the line, leaving out the end sample (`endDirection`). At an anchor, pairs whose directions are opposite
+  within 20 degrees are matched (most opposite first); a pair gets one shared direction and its ends are
+  `lock`ed: the piece there must be a curve with its handle along that direction (a straight piece would take
+  its own chord). Other lines just end there, so outlines turn a corner.
+- **Open lines.** `OpenShape` extends `Shape`: same candidates, pieces, corners as crossings, pins, error and
+  best-fit rule; it replaces only the wrap-around parts (tangents near the ends, the table running forward
+  only, dynamic programming from the first end to the last, refinement without wrap). Its point count is its
+  pieces, so the points of a loop of lines add up to the points of the path. `Shape` itself is unchanged.
+  The open prep variants mirror the closed ones without wrap-around; smoothing mirrors the line through each end
+  point so the ends stay put. `junctions(p, cor, lns, noise, true)` skips a corner whose sides would need samples
+  past an end.
+- **Joining.** `joinRegions` makes a shape whose loops are the edges with a member on exactly one side. It goes
+  on top, takes its largest member's fill, and hides the members: with the members visible, every boundary
+  between them would stay active and nothing could dissolve. They stay in the list (Hidden) as building blocks.
+  Deleting a shape leaves its regions as they are.
+- **Fit only what changed.** Fitters are cached by line key and end directions (`M.fits`); after a hide, show,
+  join or delete, `compute` reuses every fitter whose line is unchanged and returns the new ones to fit.
+  Choices (offset, corners, pins, curves) belong to the line key (`M.lines`) and are applied when a fitter is
+  made, so both neighbours see them.
+- **Seams.** Shapes that share an edge exactly leave a hairline when a renderer anti-aliases both (each covers
+  part of the edge pixel and the background shows through the rest). `seamLines` lists, for every filled shape,
+  the lines it shares with an opaque filled shape painted above it; the SVG strokes them in the shape's own
+  color, 1 px wide (`vector-effect="non-scaling-stroke"`, so 1 px at any size), right after the shape. The shape
+  above covers the stroke, so no shape gets fatter (measured: the background edge changes by 0.03 of 255 on
+  average) and the hairline closes (bee, pixels on boundaries between two light colors with over 15% of the
+  background mixed in: rsvg 1x 678 -> 3, 2x 1067 -> 11; Chrome 1x 683 -> 5, 2x 1054 -> 10). Export option
+  "close seams", on by default. A shape under a translucent one gets no stroke (it would show).
+
+### Refits reuse pieces
+
+A refit after a local change (a corner switched, a pin added) goes through the same non-blocking fitting as the
+first fit, so the page keeps answering (a newer change to the same outline restarts it). `Shape.snapshot()`
+remembers the prepared samples, handle directions, model points and straight runs the kept pieces were fitted
+from; `validMemo()` compares the new preparation with them and keeps every piece none of whose inputs changed
+(samples from its start to its end, directions and model points at its ends, runs it could lie on). The numbers
+are the same as fitting it again, so the result is identical (`refit.test.mjs` compares the whole table and every
+count's curves with a fresh fit). Measured at `regions-done` (old rule), cat, in Node: a corner switch on the frame
+(shape 1, 7273 samples) 66 ms instead of 8165 ms; a pin on it 56 ms instead of 7127 ms; a pin on the head (shape 2,
+which has no corners) 11 ms instead of 805 ms.
+
+### Where the fitting time goes
+
+Profile of tracing and fitting the cat in Node (`--cpu-prof`, self time), at `regions-done`: `fitQ` 31%,
+`reparam` 31%, `gen` 16% (one cubic piece with fixed end directions: about 78% of the total, close to 90% of the
+fitting), the blur 5%, the dynamic programme about 0.6%, refinement about 0.6%. Now: 13 s in all, of which `fitQ`
+28%, `reparam` 23%, `gen` 12% (63%; about 8.4 s), the blur 8%. Piece fits still dominate: the table now fits only
+pieces up to 3x the tolerance, but each one still runs six reparameterisation passes and the 48-point back-distance
+check.
+
+### Limits and choices worth knowing
+
+- Region numbers follow the planar map's order, not reading order.
+- A meeting point exists only where three colors meet in the label map. Two colors meeting at a sharp bend are a
+  corner inside a line, found as before.
+- Through directions are measured from the traced line near the point; a line that bends hard within a pixel or
+  two of the meeting point may not be paired.

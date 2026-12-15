@@ -1,0 +1,75 @@
+// Detection settings: how shapes are found and how closely they are fitted. The page shows them in the Source tab,
+// the working file keeps them (`detect`, only those not at their default) and the command line takes them as options.
+// At their defaults every result is exactly as without them.
+//
+//   fit     - fit tolerance, x the noise floor: the largest miss a best fit may have (fit.js SETTLE). Refit only.
+//   corner  - largest corner rounding, px: a rounding wider than this is a curve, not a corner (prep.js BEND_R).
+//             Corners are found again and the outlines refitted.
+//   speck   - smallest shape kept, px across (the side of a square of the same area). Ink: shapes smaller than this
+//             start hidden (default: 0.003% of the ink's height squared, as before). Regions: specks smaller than
+//             this are merged into the color around them (default 6 px of area). null = the image's default. Retrace.
+//   colors  - color tolerance (distance between two flat colors, premultiplied RGBA 0..255 per channel) below which
+//             they are one color (regions.js MERGE). Multi-color images only. Retrace.
+import { SETTLE } from './fit.js';
+import { BEND_R } from './prep.js';
+import { MERGE } from './trace/regions.js';
+
+export const DETECT = {
+  fit: { def: SETTLE, min: 1, max: 10, step: 0.1, dec: 1 },
+  corner: { def: BEND_R, min: 1, max: 40, step: 1, dec: 0 },
+  speck: { def: null, min: 0, max: 100, step: 0.5, dec: 1 },
+  colors: { def: MERGE, min: 2, max: 150, step: 2, dec: 0 },
+};
+export const DETECT_KEYS = ['fit', 'corner', 'speck', 'colors'];
+export const detectDefaults = () => ({ fit: DETECT.fit.def, corner: DETECT.corner.def, speck: null, colors: DETECT.colors.def });
+
+// a value for one setting: a number, clamped and rounded to its step's decimals; NaN or absent gives the default
+export function clampDetect(k, v) {
+  const S = DETECT[k];
+  if (v === null || v === undefined || v === '' || !Number.isFinite(+v)) return S.def;
+  const m = 10 ** S.dec; return Math.round(Math.min(Math.max(+v, S.min), S.max) * m) / m;
+}
+// settings from a working file or the command line (absent: defaults)
+export function readDetect(o) {
+  const d = detectDefaults(); if (!o || typeof o !== 'object') return d;
+  for (const k of DETECT_KEYS) if (o[k] !== undefined && o[k] !== null) d[k] = clampDetect(k, o[k]);
+  return d;
+}
+export const sameDetect = (a, b) => DETECT_KEYS.every(k => a[k] === b[k]);
+export const isDefault = (d, k) => d[k] === DETECT[k].def;
+// what the working file stores: the settings not at their default, or undefined when all are
+export function savedDetect(d) {
+  if (!d) return undefined; const o = {};
+  for (const k of DETECT_KEYS) if (!isDefault(d, k)) o[k] = d[k];
+  return Object.keys(o).length ? o : undefined;
+}
+// the tracer's options for these settings (at the defaults: exactly the tracer's own defaults)
+export function traceOptions(d) {
+  const o = {};
+  if (d.corner !== DETECT.corner.def) o.rmax = d.corner;
+  if (d.speck !== null && d.speck !== undefined) o.speckArea = d.speck * d.speck;
+  if (d.colors !== DETECT.colors.def) o.colorTol = d.colors;
+  return o;
+}
+// which kind of work a change needs: 'trace' (smallest shape, colors), 'corners' (corner rounding), 'fit', or ''
+export function detectWork(from, to) {
+  if (from.speck !== to.speck || from.colors !== to.colors) return 'trace';
+  if (from.corner !== to.corner) return 'corners';
+  return from.fit !== to.fit ? 'fit' : '';
+}
+
+// Corners found again (a new corner rounding limit, or a retrace): carry each corner the person switched (sharp or
+// rounded, other than measured) to the new corner at the same place (within 6 samples). Returns { cst, lost }: the
+// new states and how many switched corners had nowhere to go.
+export function mapCorners(oldJ, oldCst, newJ, n, open = false) {
+  const dist = (a, b) => open ? Math.abs(a - b) : Math.min(((a - b) % n + n) % n, ((b - a) % n + n) % n);
+  const taken = new Set(), cst = newJ.map(j => !!j.s);
+  newJ.forEach((j, q) => {
+    let best = -1, bd = 7;
+    oldJ.forEach((o, p) => { const d = dist(o.m, j.m); if (!taken.has(p) && d < bd) { bd = d; best = p; } });
+    if (best < 0) return; taken.add(best);
+    if (oldCst[best] !== !!oldJ[best].s) cst[q] = oldCst[best];
+  });
+  let lost = 0; oldJ.forEach((o, p) => { if (!taken.has(p) && oldCst[p] !== !!o.s) lost++; });
+  return { cst, lost };
+}

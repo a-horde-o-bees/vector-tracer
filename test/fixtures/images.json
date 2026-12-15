@@ -1,0 +1,17 @@
+{
+ "cat": {
+  "w": 1024,
+  "h": 1024,
+  "sha256": "999dc0e6b0a9bd27b7da6915ca1faacd2de3340bb9eaeb9b4b4d53e3db73dca3"
+ },
+ "bee": {
+  "w": 512,
+  "h": 512,
+  "sha256": "9bce88d95fcc869b986a3135ea4f9f14cf984ec18b7734ab5e5d9355696f60fd"
+ },
+ "shapes": {
+  "w": 300,
+  "h": 220,
+  "sha256": "79fdc8cf6442fbf4b853fb46e94af7bbfa3e42a250e1978cb15db6d13a0696a6"
+ }
+}

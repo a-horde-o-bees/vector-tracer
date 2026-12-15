@@ -1,0 +1,243 @@
+# smoothtrace
+
+The page calls itself **SVG Tracer** (the product name, set in one place: `src/name.js`; the build writes it
+into the page and the guide). The repository, modules, storage keys and the working file's format key keep the
+name smoothtrace.
+
+Turn a raster logo or icon into a clean SVG with as few points as each shape needs, and tune the
+result: per-shape point counts, corners, colors, joining regions into shapes, layer order and export options.
+
+It is a static web page. Open an image and everything happens in the browser: the image is traced,
+every shape is fitted, and you can change and export the result. Nothing is uploaded.
+
+## What it does
+
+- **Finds the shapes.** An image with one flat color on transparency is traced as ink: each outline is a
+  shape. Anything with more colors is cut into **regions**: every connected area of one color is a region, and
+  the region covering most of the image border becomes the background. Edges are placed with sub-pixel accuracy
+  from the anti-aliased edge pixels.
+- **Shared boundaries match exactly.** Where two regions meet, the line between them is traced once and fitted
+  once, and both regions use it (one forward, one reversed), so neighbours have identical numbers in their path
+  data and no gap or overlap can open between them. Regions are building blocks and stay as found: nothing is
+  combined behind your back.
+- **Meeting points are corners.** Where three or more colors meet, lines end. A region's outline is a loop of
+  lines from one meeting point to the next, and it turns a corner at each. If two of the lines at a meeting point
+  continue each other (their directions are opposite within 20 degrees), they get one shared direction there, so
+  the color they bound runs through smoothly while the colors ending there meet it at a corner. Meeting points
+  closer than about 1 px (a crossing of two lines) are one point.
+- **Joining makes your own shapes.** Pick regions that touch and join them: the new shape is their outline
+  together, without the lines between them. The regions stay (hidden, to start with) and can go into other shapes
+  too; your shapes can overlap and you decide how they stack. What is fitted follows what is shown: a meeting
+  point where only two shown lines are left stops being a meeting point and its corner disappears, so a wing cut
+  into pieces by stripes comes out as one smooth outline once the pieces are joined.
+- **Solves for the best fit directly.** For each shape the tool lists the places a point may sit (every 1 px
+  where the outline bends, sparser where it is gentle, plus every corner, stroke end and inflection), works out
+  the error of one piece between each pair of them that could be used, and uses dynamic programming to find the
+  fewest points for which no piece misses. Among outlines with that count it takes the one with the least error;
+  counts above it come from the same table, and counts below it are worked out in the background once best fit is
+  shown. A piece is a straight line wherever that fits at least as well as a curve. Handle lengths are optimised;
+  handle directions follow the outline, or the stroke next to a straight stroke.
+- **Corners are found at bends, at any size.** A corner is a place where the outline turns a lot (35 degrees or
+  more) over a short stretch while the outline on both sides of that stretch is much straighter, checked at several
+  scales (stretches of 3 to 15 px), so a tight corner and a well rounded one (up to about 12 px radius) are both
+  found, between two straight runs, a straight run and a curve, or two curves. A plain curve is not a corner: along
+  a circle or a gently varying arc the sides turn as much as the stretch, the wider a rounding the straighter its
+  sides must be (so the tighter ends of an oval or a squarish counter are not corners), and the round end of a
+  stroke has sides that never cross. The ends of a C are a short cap with a corner at each side (4 per C).
+- **Corners are crossings, drawn sharp or rounded.** A corner is where two sides meet. Each
+  side is laid over the outline away from the corner (the straight stroke next to it, or a
+  curve through the nearby samples), both are extended, and the corner sits where they cross,
+  never on the traced tip, which tracing always rounds off. A radius is then fitted to the
+  rounding found between the sides; a corner starts out *sharp* if that is no more than
+  tracing alone gives a sharp corner, otherwise *rounded*. Either way the choice is yours, per
+  corner: sharp is one point at the crossing, rounded is two points where the rounding leaves
+  the sides with the rounding as one curve between them. The point count does not decide it;
+  the count only covers the rest of the outline. A straight stroke between two corners is
+  always one line.
+- **Error is thickness-weighted.** Mismatch is the squared distance between piece and outline
+  summed along the edge, so a hairline sliver costs almost nothing and a thick scoop a lot.
+- **Finds straight strokes.** A run that stays within 0.3 px of a straight line becomes a true
+  line with a point at each end, if the outline bends away sharply at both ends. The test
+  compares the run with the stretches either side of it: along a curve the neighbours bow
+  about as much as the run does, beside a real stroke they bow far more. It works at any size,
+  so strokes only 4 px long count. The curves next to a line leave along its direction, so a
+  rounded corner between two strokes is one clean curve.
+- **Finds circles and ellipses.** An outline within 0.4 px of a fitted circle or ellipse is
+  written as two exact arcs.
+- **Scales with image quality, not pixels.** With enough points every shape's error flattens at the source's
+  own edge roughness, its *noise floor*, measured once per image. Tolerances are multiples of it.
+- **Best fit is per shape (or line).** A shape's best fit is the fewest points for which no piece misses the
+  traced outline by more than 2.5x the noise floor, never fewer than its structural points (one per corner drawn
+  sharp, two per corner drawn rounded). The rare outline that cannot get that close gets the tolerance raised in
+  15% steps until it can. Below best fit, counts go down to the fewest points whose RMS error is within 5x the
+  noise floor (the old slider's start), each the least-error outline with that many points (allowing worse pieces,
+  up to 40x the noise floor); the page works them out in the background right after best fit is shown, selected
+  outline first, so − is as quick as +.
+- **Keeps joins smooth.** Joins away from corners share a tangent.
+- **Closes seams.** Two filled shapes that share an edge exactly still show a hairline where a renderer
+  anti-aliases both edges and the background shows through. The export draws a thin stroke of a shape's own color
+  under each line it shares with an opaque shape painted above it: the shape above covers it, so nothing gets
+  fatter, and the hairline is gone (an export option, on by default).
+
+## The page
+
+Open `dist/index.html` (from disk or any web host), then open an image or drop one on the page.
+PNG works best and is decoded exactly; anything else the browser can read (JPEG, WebP, GIF...) also
+works. The image is traced (a few seconds), then shapes are fitted in the background, in Web Workers on up to
+four cores (or on the page if workers are not available), with a progress line, a time estimate, "show it live"
+and a Stop button. Explanations live in the guide (`guide.html`, the Guide button in the header); the page itself
+keeps to controls and short tooltips.
+
+The artwork and three panels (Source, Shapes, Export) are laid out with dockview: the panels start as three tabs on
+the right; drag a tab to dock its panel on any side of the artwork, with another panel's tabs or split beside it, and
+drag the dividers to resize. The artwork has no tab, cannot take a panel as a tab and keeps at least 40% of the width
+and height; panels cannot be closed and do not float. The arrangement is remembered in the browser; **Reset layout**
+in the header (next to the file name and Guide) puts it back. On a screen narrower than 700 px the arrangement is
+fixed: the artwork on top, the three panels as tabs below. A panel wider than 700 px (docked at the bottom, say)
+shows its groups side by side.
+
+- **Source:** in this order: *SVG Tracer file* (Open working file); *Image* (the file name and size, Open image);
+  *Show* (what is drawn under the vector (none,
+  original, or a light grayscale that lets the vector stand out); *Detection:* the noise floor (shown), fit tolerance
+  (2.5x the noise floor, with the px next to it: the largest miss a best fit may have), largest corner rounding (12 px:
+  wider is a curve), smallest shape kept (px across; the image's own default) and, for several colors, color
+  tolerance (28). Each has − and + and takes typed values; Reset puts them back. A change redoes only what it needs
+  (fit tolerance: a refit; corner rounding: corners found again, then a refit; the other two: a trace again), 350 ms
+  after the last step, and keeps each shape's choices wherever they still apply.
+- **Shapes:**
+  - *The target selector* says what changes apply to. Open it for the list: All shapes, Background, then every
+    shape (or, for several colors, every region and your shapes) in layer order, top first (as in drawing apps; the
+    list says Top and Bottom at its ends). A cut-out (a shape inside another with no fill: a hole in it) is listed
+    indented under that shape, joined to it by an elbow line, with no handle, and moves with it (they drag as one
+    block, and nothing can be dropped between them). Each row has a drag handle (layer order, with a line showing
+    where it will land: mouse, touch (hold, then drag), the arrow keys on a focused handle for one layer at once, or
+    Space, arrows, Space), a checkbox (several can be ticked),
+    the name, its fill color and an eye (show or hide; a hidden row stays in place, dimmed, and a selected hidden
+    shape is drawn dashed). Clicking a row's body selects just that one. All shapes is the default and says that a
+    change there replaces each shape's own settings. Clicking the artwork still selects (and steps through) what is
+    under the cursor; ← and → step through the shapes. Zoom to shape sits next to it (Zoom all with All shapes). For several colors, Join (the
+    ticked regions, when they all touch) and Delete shape (your shapes) are under the list, and the line picked on
+    the artwork is named ("Line 2 of 5 picked").
+  - *Points:* − and + (one shape, or the picked line) around the count; below them % match and Best fit (lit at best
+    fit; Best fit all with several or All shapes selected, which also finishes fitting that was stopped).
+  - *Corners:* Sharp and Rounded set every corner of the selection; a corner's diamond on the artwork switches that
+    one. For an outline that is a circle or an ellipse, "Write as a circle" or "Fit with curves" is here.
+  - *Fill:* the colors as blocks (a color under 100% opacity shows the percentage on its block); *Cut out of shape N*
+    for a shape inside another (a hole in the shape it is inside, the only shape it can be cut out of; a color makes it
+    a layer of its own, placed above that shape) or *No fill* for others; and a pencil, which opens the colors editor
+    (change a color or its opacity, add, remove, reset to the colors found).
+  - *Show:* Outline, Points, Infill, Noise (where vector and source differ; Infill and Noise take turns).
+- **Export:** four groups; a group's settings belong to the output its button makes, and that button sits at the
+  bottom of the group:
+  - *SVG Tracer file:* Choices as text (folded: copy the choices without the image, or paste and load them), then
+    Save working file.
+  - *Canvas* (shared by every output): the frame (same as the source, or tight around the shapes), square, padding,
+    and for several colors close seams (it changes how the image looks too).
+  - *SVG export:* points in total, shapes shown, hidden and adjusted; title; a color that inherits the page's text
+    color; decimals; minify; named shapes; then Copy SVG, Save SVG and the file size.
+  - *Image export:* format (PNG, WebP, JPG; one the browser cannot write is crossed out and the group says so), then
+    that format's settings: size (width and height in px, 8 to 8192; starts at the artwork's own size, 1 px per
+    source px; *match artwork shape*, on by default, keeps it in the artwork's proportions), margin (% of the limiting
+    side, on every side), background (PNG and WebP: transparent or a color; JPG: a color, white by default), quality
+    (WebP and JPG, 90); then Save image and the output size. The artwork (the Canvas frame) is scaled to fit the
+    box and centred: at margin 0 it touches both ends of the limiting side. The image is drawn from the SVG at the
+    target size (its viewBox widened to the box), so edges are sharp at any size; it uses the colors themselves (not
+    the inherited color) at full detail, whatever the SVG's decimals.
+- **Working file:** one file with the image inside and every choice (your shapes, the lines' points and corners
+  too). The SVG does not keep your choices, so save the working file to change something later; opening it brings
+  everything back, with no other file needed. The image export settings are kept with the export options
+  (`export.raster`); a file without them opens with the defaults and the same SVG. Older working files still open; pins in them are left out (pins are
+  gone) and the page says so. One saved for a multi-color image under the old stacked shapes brings its colors and
+  export options. Choices are also kept in the browser for each image (the image itself is not stored there).
+- **Zoom and pan:** scroll or pinch (two fingers on a touch screen, or a trackpad pinch) to zoom about the
+  fingers or the cursor, drag to pan, double-click to fit. Keys: − and + change points, ← and → step through
+  shapes, Esc goes back to All shapes.
+
+## Build
+
+```
+npm install                                              # once: the page's two libraries and esbuild (see THIRD-PARTY.md)
+node build.mjs                                           # dist/index.html, opens empty
+node build.mjs --image logo.png --out dist/logo.html     # opens straight into logo.png
+node build.mjs --work "logo SVG Tracer.json" --out dist/logo.html    # into a working file
+```
+
+The build needs `npm install` first (Node 18 or later; developed with Node 22). It bundles the page code with
+esbuild, together with the two libraries the page uses (dockview-core 8.11.1 for the panels, @dnd-kit/dom 0.5.3 for
+dragging layers; both MIT, see `THIRD-PARTY.md`, and their licence notices are written into the page), inlines the
+styles (dockview's stylesheet and `app.css`) and the fitting worker (a Blob at run time), and writes one
+self-contained HTML file that works from `file://` and from any static host. It writes the guide (`src/guide.html`)
+next to it as `guide.html`. The page carries the guide inside it as well: a single-file
+build (`--image`, `--work`) has no `guide.html` beside it, so its Guide button opens the guide from a Blob in a new
+tab (or over the page if a tab cannot be opened).
+`--image` and `--work` together open that image with the working file's choices.
+
+During development, rebuild after a change (`node build.mjs` takes well under a second) and reload `dist/index.html`;
+`src/` can no longer be served as it is, because the page imports the libraries by package name.
+
+## Host
+
+`dist/` is a static site: upload its files anywhere that serves HTML. There is no server side and the
+page makes no requests.
+
+## Command line
+
+```
+node cli.mjs export logo.png                        # SVG, every shape (or line) at its own best fit
+node cli.mjs export "logo SVG Tracer.json"          # SVG from a working file (image inside)
+node cli.mjs export logo.png --settings work.json   # SVG from an older, choices-only working file
+node cli.mjs shapes logo.png                        # noise floor and each shape's best fit
+```
+
+The same modules as the page, run in Node. Export options: `--crop image|tight`, `--pad N` (percent),
+`--square`, `--title TEXT`, `--precision 0|1|2`, `--minify`, `--ids` (one named path per shape),
+`--fill COLOR` (one color for every filled shape), `--open-seams` (no seam strokes), `-o FILE`. Detection settings:
+`--fit-tolerance X`, `--corner-rounding PX`, `--smallest PX` (px across), `--color-tolerance N`; a working file's own
+settings (`detect`) are used unless these are given. `--stacked`
+traces a multi-color image as the old stacked shapes. A working file carries its own export options; options
+given here override them. Images: PNG only on the command line. Image export (PNG, WebP, JPG) is in the page only:
+it draws the SVG with the browser's canvas, and Node has none without a dependency.
+
+## Tests
+
+```
+node --test                          # everything in Node (about 3.5 minutes on 2 cores); needs no npm install
+node build.mjs && node build.mjs --image test/images/cat.png --out dist/cat.html && node build.mjs --image test/images/bee.png --out dist/bee.html
+python3 test/browser/ui_test.py      # the built page in headless Chrome (Python Playwright), about 11 minutes
+```
+
+`node --test` does not need `node_modules`: the tracer, fitter, SVG writer, working files and command line use no
+library (a test walks their imports to check), and the two build tests skip themselves, saying why, when esbuild is
+not installed.
+
+The Node tests check the tracer against the retired Python tracer, which is kept in `reference/` only as
+the oracle: the OpenCV pieces on random inputs, PNG decoding, every traced shape of the three test
+images, the planar map, and the best-fit SVG of each test image end to end (byte for byte the recorded SVG; the
+multi-color images through the old stacked path). Corners are checked twice: with corners at bends turned off they
+are exactly the Python reference's; as used, against the recorded `test/fixtures/<image>.junctions.json.gz`. The regions model is tested on the bee and on
+synthetic images (`split`, `three`, `stripe`, `hole`): shared lines identical on both sides, closed outlines,
+meeting points dissolving when regions are joined, lines running smoothly through meeting points, working files.
+A refit after a corner change (or a pin, which the fitter still supports though the page no longer offers it), a
+fit done in a worker and the counts below best fit worked out in a worker are checked to be identical to a fresh fit
+on the page. `node tools/make_svg_fixtures.mjs` re-records the best-fit SVGs and the junctions after a deliberate change of rule. `python3 reference/make_fixtures.py`
+regenerates the fixtures (it needs numpy, OpenCV and Pillow). `tools/measure/` holds the seam and accuracy
+measurements (not part of the suite). See `docs/NOTES.md` for how it all fits together.
+
+## Layout
+
+- `src/trace/`: pixels to outlines (bicubic upscaling, blur, morphology, border following, connected
+  components, ellipse fitting as OpenCV computes them; color regions; `trace.js` puts ink together;
+  `planar.js` cuts a multi-color image into regions, edges and meeting points)
+- `src/regionmodel.js`: the regions model (shown lines, meeting points, joining, shared fits, SVG, working file)
+- `src/raster.js`: image export settings, the output box and where the artwork goes in it; `src/name.js`: the
+  product name
+- `src/detect.js`: the detection settings (defaults, ranges, what a working file keeps, the tracer's options)
+- `src/prep.js`: outline preparation (resample, smooth, corners, straight runs, ellipses, candidates,
+  corners as crossings, noise floor), pure functions on arrays
+- `src/fit.js`: the fitter, `src/fitopen.js`: the same for a line with two fixed ends, `src/svg.js`: SVG output, `src/model.js`: choices and working files,
+  `src/png.js`: PNG decoding
+- `src/app.js`, `src/app.css`, `src/index.html`: the page; `src/ui/dock.js`: the panels (dockview);
+  `src/ui/layerdrag.js`, `src/ui/drag.js`: dragging layers (dnd-kit); `src/guide.html`: the guide
+- `build.mjs`, `cli.mjs`: build and command line; `package.json`, `package-lock.json`: the pinned libraries;
+  `THIRD-PARTY.md`: their licences
+- `test/`: tests, test images and fixtures; `reference/`: the retired Python tracer (not part of the tool)

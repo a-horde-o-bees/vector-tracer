@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>%APP_NAME% guide</title>
+<style>
+:root { --fs-s: 12px; --fs-m: 14px; --fs-l: 16px; --fs-xl: 20px; }   /* the type scale: small labels and notes, body and controls, key readouts, the title */
+:root { color-scheme: light; --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e2e2de; --text-primary: #191919; --text-secondary: #666666; --accent: #257de0; --corner: #6a4ce2; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --surface-0: #111111; --surface-1: #191919; --border: #2e2e2e; --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced; --corner: #9887ef; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: var(--fs-m)/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--surface-0); color: var(--text-primary); }
+main { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+h1 { font-size: var(--fs-xl); margin: 0 0 4px; font-weight: 650; }
+h2 { font-size: var(--fs-l); margin: 30px 0 8px; font-weight: 620; padding-top: 6px; border-top: 1px solid var(--border); }
+h3 { font-size: var(--fs-m); margin: 18px 0 4px; font-weight: 620; }
+p, li { margin: 6px 0; }
+ul { padding-left: 22px; }
+.sub { color: var(--text-secondary); margin: 0 0 18px; }
+nav.toc { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px; margin: 16px 0; }
+nav.toc ol { margin: 4px 0; padding-left: 20px; columns: 2; column-gap: 24px; }
+nav.toc a { color: var(--accent); text-decoration: none; }
+nav.toc a:hover { text-decoration: underline; }
+kbd { font: var(--fs-s) ui-monospace, monospace; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--surface-1); }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 4px 16px 10px; margin: 12px 0; }
+b.ui { font-weight: 600; }
+.note { color: var(--text-secondary); font-size: var(--fs-m); }
+table { border-collapse: collapse; margin: 12px 0; width: 100%; font-size: var(--fs-m); }
+th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { font-weight: 620; color: var(--text-secondary); font-size: var(--fs-s); }
+@media (max-width: 560px) { nav.toc ol { columns: 1; } }
+</style>
+</head>
+<body>
+<main>
+<h1>%APP_NAME% guide</h1>
+<p class="sub">Turn a raster logo or icon into a clean SVG with as few points as each shape needs.</p>
+
+<nav class="toc" aria-label="Contents"><ol>
+  <li><a href="#start">Getting started</a></li>
+  <li><a href="#screen">The screen</a></li>
+  <li><a href="#source">Source tab</a></li>
+  <li><a href="#shapes">Shapes tab</a></li>
+  <li><a href="#export">Export tab</a></li>
+  <li><a href="#regions">Images with several colors</a></li>
+  <li><a href="#keys">Keys and gestures</a></li>
+  <li><a href="#work">Working files</a></li>
+  <li><a href="#method">How it works</a></li>
+  <li><a href="#privacy">Privacy</a></li>
+</ol></nav>
+
+<h2 id="start">Getting started</h2>
+<p>Open an image from the Source tab, or drop one on the page. A PNG with a transparent or plain background works best; JPEG, WebP and GIF work too.</p>
+<p>The image is traced (a few seconds), then every shape is fitted. A line at the top shows the progress and the time left. Tick <b class="ui">show it live</b> to watch shapes settle as they are fitted, or press <b class="ui">Stop</b> to take a quicker, rougher fit for the shapes not reached yet.</p>
+<p>Each shape starts at its <b>best fit</b>: the fewest points that follow the source closely. Change what you like, then save the SVG from the Export tab.</p>
+
+<h2 id="screen">The screen</h2>
+<p>The artwork takes most of the screen. Beside it are three panels, <b class="ui">Source</b>, <b class="ui">Shapes</b> and <b class="ui">Export</b>, which start as three tabs on the right.</p>
+<ul>
+  <li>Drag a panel's tab to move the panel. While you drag, a highlighted area shows where it will go: drop it on an edge of the artwork or the window to dock it there (left, right, top or bottom), on another panel's tab bar to put it with that panel's tabs, or on another panel to split the space with it. The artwork always stays in the middle of the arrangement and keeps at least 40% of the width and height.</li>
+  <li>Drag the line between two areas to make one larger and the other smaller.</li>
+  <li>Your arrangement is kept in this browser. <b class="ui">Reset layout</b> in the header puts the panels back as three tabs on the right. Panels cannot be closed, so nothing gets lost.</li>
+  <li>With the keyboard, <kbd>Tab</kbd> reaches a panel's tabs; <kbd>←</kbd> and <kbd>→</kbd> move between them and <kbd>Enter</kbd> shows one; <kbd>Tab</kbd> then goes on into that panel.</li>
+  <li>On a narrow screen (under 700 px wide, such as a phone) the arrangement is fixed: the artwork on top and the three panels as tabs below it. Your own arrangement comes back on a wider screen.</li>
+  <li>Scroll or pinch to zoom, drag to pan, double-click to see the whole image. The buttons at the top of the artwork zoom in, zoom out and fit the image.</li>
+</ul>
+
+<h2 id="source">Source tab</h2>
+<ul>
+  <li><b class="ui">%APP_NAME% file</b>: <b class="ui">Open working file</b> opens a file you saved earlier, with its image and every choice (see <a href="#work">Working files</a>).</li>
+  <li><b class="ui">Image</b>: the file name and size of the open image. <b class="ui">Open image</b> opens another image.</li>
+  <li><b class="ui">Show</b> picks what is drawn under the vector: nothing, the original, or a light grayscale copy that lets the vector stand out.</li>
+</ul>
+<h3 id="detection">Detection</h3>
+<p>These settings decide how shapes are found and how closely they are fitted. Each has <b class="ui">−</b> and <b class="ui">+</b>, or type a value and press Enter. A changed value is shown in bold. <b class="ui">Reset</b> puts them all back. A change only redoes what it has to, and your choices for each shape are kept wherever they still apply. The settings are kept in the working file and in this browser.</p>
+<ul>
+  <li><b class="ui">Noise floor</b> (shown, not set): how rough the edges in this image are, in pixels. The fit tolerance is measured in it.</li>
+  <li><b class="ui">Fit tolerance</b> (2.5 times the noise floor; the pixels are shown next to it): how far a best-fit outline may miss the traced edge. It limits the <i>largest</i> miss anywhere along the outline, so the average miss is always lower. Lower it for outlines that hug the source more closely, with more points; raise it for fewer points. Changing it refits the shapes; nothing is traced again. If a shape cannot get that close, its limit is raised a little until it can.</li>
+  <li><b class="ui">Largest corner rounding</b> (12 px): a rounding wider than this radius counts as a curve, not a corner. Raise it to get corners at the ends of wide, soft roundings (such as a rounded square); lower it to keep only tight corners. Corners are found again and the shapes refitted. Corners you switched by hand stay switched where a corner is still found in the same place.</li>
+  <li><b class="ui">Smallest shape kept</b> (set by the image): given in pixels across, the side of a square of the same area. With one ink color, shapes smaller than this start hidden; with several colors, specks smaller than this join the color around them. The image is traced again.</li>
+  <li><b class="ui">Color tolerance</b> (28; images with several colors only): how different two flat colors must be to stay separate. Raise it to merge near colors, lower it to split them. The image is traced again. If the regions come out different, your choices for them are reset, and the panel says so.</li>
+</ul>
+
+<h2 id="shapes">Shapes tab</h2>
+<h3>Choosing what to change</h3>
+<p>The selector at the top says what your changes apply to. Open it to see the list: <b class="ui">All shapes</b>, <b class="ui">Background</b>, then every shape in layer order, top first, as in most drawing apps. The list says <b class="ui">Top</b> and <b class="ui">Bottom</b> at its two ends.</p>
+<ul>
+  <li>Click a row to select just that one. Tick the boxes to select several.</li>
+  <li><b class="ui">All shapes</b> is where you start. A change made to all shapes replaces any setting you made on a single shape.</li>
+  <li>Drag a row by its handle (the dots at its left) to change the layer order. A blue line shows where it will land. On a touch screen, hold your finger on the handle for a moment, then drag. With the keyboard, focus the handle and press <kbd>↑</kbd> or <kbd>↓</kbd> to move it one layer at once; or press <kbd>Space</kbd>, choose the place with <kbd>↑</kbd> and <kbd>↓</kbd> (the line moves), and press <kbd>Space</kbd> again to drop it there (<kbd>Esc</kbd> cancels).</li>
+  <li>The eye shows or hides a shape. A hidden shape stays in its place in the list, dimmed, and is left out of the SVG. It is kept in the working file. When you select it, it is drawn as a dashed outline.</li>
+  <li>The color square at the right of each row is its fill.</li>
+  <li>A <b>cut-out</b> (a shape inside another with no fill, such as the inside of the letter A) is listed indented under the shape it is in, joined to it by a line. It has no handle: it is a hole in that shape, so it moves with it, and nothing can be dropped between them. You can still select it and change its points and corners.</li>
+  <li>You can also click a shape on the artwork. Click again to step to the shape around it. <kbd>←</kbd> and <kbd>→</kbd> step through the shapes.</li>
+  <li><b class="ui">Zoom to shape</b> frames the selected shapes. With <b class="ui">All shapes</b> selected it reads <b class="ui">Zoom all</b> and shows the whole image.</li>
+</ul>
+<h3>Points</h3>
+<ul>
+  <li><b class="ui">−</b> and <b class="ui">+</b> take a point away or add one. They work on one shape at a time. Fewer points are offered down to where the shape starts to drift visibly from the source.</li>
+  <li>Below them, <b class="ui">% match</b> is how much of the vector shape and the traced shape overlap.</li>
+  <li><b class="ui">Best fit</b> is lit when the shape is at its best fit. Press it to go back. With several shapes (or all) selected, <b class="ui">Best fit all</b> puts all of them back.</li>
+</ul>
+<h3>Corners</h3>
+<p>The selected shape's corners are marked with diamonds on the artwork: filled for a sharp corner, hollow for a rounded one. Click a diamond to switch that corner.</p>
+<ul>
+  <li><b class="ui">Sharp</b>: one point where the two sides cross.</li>
+  <li><b class="ui">Rounded</b>: two points, with the rounding from the image between them.</li>
+  <li>The buttons set every corner of the selected shapes.</li>
+  <li>An outline that is a circle or an ellipse can be written as an exact arc, or fitted with curves instead. The button for it appears here.</li>
+</ul>
+<h3>Fill</h3>
+<p>The colors found in the image are shown as blocks. Click one to fill the selected shapes with it. A color with less than full opacity shows its opacity as a small number on its block (50 for 50%). The pencil opens the color editor: change a color or its opacity, add a color, remove one, or go back to the colors found in the image.</p>
+<p id="cutout"><b>Cut-outs.</b> A shape can only be cut out of the shape it lies inside, such as the inside of an A out of the A: select it, and the button before the colors names that shape, for example <b class="ui">Cut out of shape 21</b>. Press it and the shape becomes a hole in that shape, showing whatever is behind; in the SVG it is part of that shape's path. Give it a color again and it becomes a layer of its own, placed just above the shape it is in. A shape that is not inside another gets <b class="ui">No fill</b> instead: it is simply not drawn.</p>
+<h3>Show</h3>
+<ul>
+  <li><b class="ui">Outline</b>: the vector outline.</li>
+  <li><b class="ui">Points</b>: the points on it (round for smooth joins, square for corners and meeting points).</li>
+  <li><b class="ui">Infill</b>: the shapes filled with their colors.</li>
+  <li><b class="ui">Noise</b>: where the vector and the source differ. Gray is in both, orange is only in the source, blue is only in the vector. Infill and Noise take turns.</li>
+</ul>
+
+<h2 id="export">Export tab</h2>
+<p>The tab has four groups. The settings in a group belong to the output its button makes; <b class="ui">Canvas</b> is shared by all of them.</p>
+<h3>%APP_NAME% file</h3>
+<ul>
+  <li><b class="ui">Save working file</b> keeps the image and every choice in one file, to open again later (see <a href="#work">Working files</a>).</li>
+  <li><b class="ui">Choices as text</b> (folded) gives your choices without the image, to copy, or to paste and load onto the open image. The command line takes them with <code>--settings</code>.</li>
+</ul>
+<h3>Canvas</h3>
+<p>The area every output shows: the SVG's frame, and the artwork that the image export fits into its size.</p>
+<ul>
+  <li><b class="ui">Frame</b>: the same frame as the source, or tight around the shapes. <b class="ui">square</b> widens the shorter side to make it square.</li>
+  <li><b class="ui">Padding</b>: space around the frame, as a percent of its longer side.</li>
+  <li><b class="ui">Close seams</b> (images with several colors): two colors that share an edge can show a hairline gap where a renderer smooths both edges. This draws a thin line of a shape's own color under each shared edge, hidden by the shape above it. It is here because it changes how the image export looks too.</li>
+  <li>Shapes and a background with no fill are left transparent.</li>
+</ul>
+<h3>SVG export</h3>
+<ul>
+  <li>At the top: the total number of points, and how many shapes are shown, hidden and adjusted by you.</li>
+  <li><b class="ui">Title</b> is read out by screen readers.</li>
+  <li><b class="ui">Inherit color</b> makes one color follow the text color of the page. This works only when the SVG is placed inline in a page's HTML; loaded as an image file it shows as black. The image export uses the color itself.</li>
+  <li><b class="ui">Decimals</b>, <b class="ui">minify</b> and <b class="ui">name each shape</b> change how the file is written. They do not change the image export, which is always drawn at full detail.</li>
+  <li><b class="ui">Save SVG</b> downloads the SVG. <b class="ui">Copy SVG</b> copies its text. The file size is shown next to them.</li>
+</ul>
+<h3>Image export</h3>
+<p>A picture of the result as PNG, WebP or JPG, drawn from the vector at the size you ask for, so edges are sharp at any size. Choosing a format shows only the settings that format has.</p>
+<ul>
+  <li><b class="ui">Size</b>: the width and height of the image, in pixels (8 to 8192). It starts at the artwork's own size: one image pixel per source pixel. The artwork (the Canvas frame, with its padding) is scaled to fit inside and centred. The side it fills first is the <i>limiting side</i>: with no margin the artwork touches both ends of that side, and the other side has equal space at both ends.</li>
+  <li><b class="ui">match artwork shape</b> (on to start with) keeps the size in the artwork's proportions: change the width and the height follows, or the other way round, so there is no empty space. Turn it off to set both, for a fixed size such as a square icon.</li>
+  <li><b class="ui">Margin</b>: space on every side, as a percent of the limiting side. The artwork shrinks to make room.</li>
+  <li><b class="ui">Background</b>: PNG and WebP are transparent unless you pick <b class="ui">Color</b>. JPG has no transparency, so it always has a color (white to start with).</li>
+  <li><b class="ui">Quality</b> (WebP and JPG, 90 to start with): higher looks better and makes a larger file. PNG is always exact.</li>
+  <li>The size of the image (and of the artwork in it, when they differ) is shown next to <b class="ui">Save image</b>. If this browser cannot write a format, its button is crossed out and the group says so.</li>
+</ul>
+<div class="card">
+<h3>Example: size and margin</h3>
+<p>Artwork 400 × 200 px, image size 1000 × 1000 px with <b class="ui">match artwork shape</b> off. The width fills first (1000 / 400 = 2.5 against 1000 / 200 = 5), so the width is the limiting side.</p>
+<ul>
+  <li>Margin 0: the artwork is drawn 1000 × 500 px, touching the left and right edges, with 250 px above and below.</li>
+  <li>Margin 10%: 10% of 1000 is 100 px on every side, so the artwork is drawn 800 × 400 px, 100 px from the left and right edges and 300 px from the top and bottom.</li>
+  <li>With <b class="ui">match artwork shape</b> on, width 1000 makes the height 500 and the artwork fills the whole image.</li>
+</ul>
+</div>
+<table>
+  <thead><tr><th>Format</th><th>Transparency</th><th>Quality setting</th><th>Good for</th></tr></thead>
+  <tbody>
+    <tr><td>PNG</td><td>yes</td><td>no (exact)</td><td>logos and icons with crisp, flat colors</td></tr>
+    <tr><td>WebP</td><td>yes</td><td>yes</td><td>the web: smaller files</td></tr>
+    <tr><td>JPG</td><td>no: a solid color</td><td>yes</td><td>places that only take JPG</td></tr>
+  </tbody>
+</table>
+
+<h2 id="regions">Images with several colors</h2>
+<p>An image with one flat color on transparency is traced as shapes. Anything with more colors is cut into <b>regions</b>: every connected area of one color is a region, and the one covering most of the border becomes the background.</p>
+<ul>
+  <li>Where two regions meet, the line between them is traced and fitted once and used by both, so neighbours always match.</li>
+  <li>A region's outline is made of lines that run from one meeting point (where three or more colors meet) to the next. Click one of the selected region's lines on the artwork to pick it. The panel says which line is picked. <b class="ui">−</b> and <b class="ui">+</b> then change that line's points. A line two regions share changes for both.</li>
+  <li><b class="ui">Join</b>: tick regions that touch in the list, then press Join. The new shape is their outline together, without the lines between them. It goes on top and the regions are hidden, but kept.</li>
+  <li><b class="ui">Delete shape</b> removes a shape you made. Its regions are not changed.</li>
+</ul>
+
+<h2 id="keys">Keys and gestures</h2>
+<ul>
+  <li><kbd>−</kbd> and <kbd>+</kbd> change the points of the selected shape or line.</li>
+  <li><kbd>←</kbd> and <kbd>→</kbd> step through the shapes.</li>
+  <li><kbd>Esc</kbd> goes back to All shapes.</li>
+  <li>Scroll, pinch (on a touch screen or a trackpad) or the zoom buttons zoom; drag pans; double-click fits the image.</li>
+</ul>
+
+<h2 id="work">Working files</h2>
+<p>The SVG does not keep your choices. A working file does: it holds the image itself and every choice (points, corners, colors, layer order, hidden shapes, your own shapes, export options including the image export settings, and detection settings), so opening it later brings everything back with no other file needed. Older working files still open; image export settings they do not have start at their defaults. Your choices are also remembered in this browser for each image (the image itself is not stored).</p>
+
+<h2 id="method">How it works</h2>
+<div class="card">
+<h3>Finding the shapes</h3>
+<p>Edges are placed with sub-pixel accuracy from the smoothed edge pixels. Each outline is sampled every half pixel.</p>
+<h3>Best fit, solved directly</h3>
+<p>For each shape the tool lists the places a point may sit (every pixel where the outline bends, sparser where it is gentle, plus every corner, straight stroke end and inflection). It works out the error of one piece between each pair of them, and uses dynamic programming to find the fewest points for which no piece misses the source. Among outlines with that count it takes the one with the least error.</p>
+<p>"Misses" is measured against the image's own <b>noise floor</b>: the roughness of its edges, measured once per image. Best fit allows 2.5 times that by default (the fit tolerance in the Source tab). Counts below best fit are worked out ahead too, down to the fewest points whose average error stays within 5 times the noise floor.</p>
+<p>Error is weighted by thickness: a hairline sliver costs almost nothing, a thick scoop a lot.</p>
+<h3>Straight strokes, circles and ellipses</h3>
+<p>A run that stays within 0.3 px of a straight line becomes a true line with a point at each end, if the outline bends away sharply at both ends. An outline within 0.4 px of a circle or ellipse is written as two exact arcs.</p>
+<h3>Corners</h3>
+<p>A corner is found where the outline turns a lot (35 degrees or more) over a short stretch while the outline on both sides is much straighter. This is checked at several sizes, so tight corners and well rounded ones are both found, between straight strokes and curves alike. A plain curve, such as a small circle or the round end of a stroke, is not a corner, and neither is a rounding wider than the largest corner rounding (12 px unless you change it).</p>
+<p>A corner sits where its two sides cross, never on the traced tip, which tracing always rounds off. Each side is laid over the outline next to the corner (the straight stroke, or a curve through the nearby samples) and extended. A radius is fitted to the rounding between them. The corner starts out sharp if that rounding is no more than tracing alone gives a sharp corner, otherwise rounded.</p>
+<h3>Smooth joins</h3>
+<p>Joins away from corners share a tangent, so the outline has no kinks.</p>
+</div>
+
+<h2 id="privacy">Privacy</h2>
+<p>Nothing is uploaded. Your image is traced and fitted in your browser, and the page makes no requests.</p>
+</main>
+</body>
+</html>

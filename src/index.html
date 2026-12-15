@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>%APP_NAME%</title>
+<meta name="description" content="Turn a raster logo or icon into a clean SVG with as few points as each shape needs. Runs in the browser: nothing is uploaded.">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <h1 id="title">%APP_NAME%</h1>
+    <div class="row" style="flex:none">
+      <button id="resetLayout" class="small" title="Put the panels back where they start">Reset layout</button>
+      <a id="guideBtn" class="btn small" href="guide.html" target="_blank" rel="noopener" title="How to use %APP_NAME%">Guide</a>
+    </div>
+  </header>
+  <div class="dock" id="dock"></div>
+</div>
+<div class="parts" id="parts" hidden>
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="drop" id="drop">
+      <div class="box">
+        <h2>%APP_NAME%</h2>
+        <div>Turn a logo or icon into a clean SVG.</div>
+        <div class="row" style="justify-content:center"><button class="primary" id="pickImage">Open image</button><button id="pickWork">Open working file</button></div>
+        <div class="sub">Or drop an image here. Nothing is uploaded.</div>
+        <div class="err" id="dropErr" hidden></div>
+      </div>
+    </div>
+    <div class="busy" id="busy" hidden><span id="busyText">Tracing the image…</span><span id="liveCtl"><label class="live"><input type="checkbox" id="liveChk" checked> show it live</label><button id="busyStop" class="small" title="Stop fitting; shapes not reached yet get a quicker, rougher fit">Stop</button></span></div>
+    <div class="zoomctl" id="zoomctl" hidden><button id="zin" title="Zoom in" aria-label="Zoom in">+</button><button id="zout" title="Zoom out" aria-label="Zoom out">−</button><button id="zfit" title="Show the whole image">Fit</button></div>
+  </div>
+  <section class="pane" id="pane-source">
+    <div class="group" id="srcWorkGroup">
+      <div class="section-title">%APP_NAME% file</div>
+      <div class="foot"><button id="openWork" title="Open a working file you saved: the image and every choice">Open working file</button></div>
+      <div class="note" id="workNote"></div>
+    </div>
+    <div class="group" id="srcImageGroup">
+      <div class="section-title">Image</div>
+      <div class="file" id="fileName">No image open</div>
+      <div class="lbl" id="fileDims"></div>
+      <div class="foot"><button id="openImage" title="Open an image (PNG works best)">Open image</button></div>
+    </div>
+    <div class="group">
+      <div class="section-title">Show</div>
+      <div class="seg" id="srcSeg" role="group" aria-label="Source shown under the vector"></div>
+    </div>
+    <div class="group" id="detectGroup" hidden>
+      <div class="titlebar"><div class="section-title">Detection</div><button id="dReset" class="small" disabled title="Back to the default settings">Reset</button></div>
+      <div class="detect" id="detect">
+        <span class="lbl" title="How rough the edges in this image are">Noise floor</span><span class="dval"><span id="dNoise">–</span> px</span>
+        <label class="lbl" for="d-fit" title="How far a best fit may miss the outline, at most. Lower gives more points">Fit tolerance</label>
+        <div class="step" data-k="fit"><button class="small" data-d="-1" aria-label="Lower the fit tolerance">−</button><input type="text" inputmode="decimal" id="d-fit" autocomplete="off"><button class="small" data-d="1" aria-label="Raise the fit tolerance">+</button><span class="unit">× noise = <span id="dFitPx">–</span> px</span></div>
+        <label class="lbl" for="d-corner" title="A rounding wider than this is a curve, not a corner">Largest corner rounding</label>
+        <div class="step" data-k="corner"><button class="small" data-d="-1" aria-label="Smaller corner rounding">−</button><input type="text" inputmode="decimal" id="d-corner" autocomplete="off"><button class="small" data-d="1" aria-label="Larger corner rounding">+</button><span class="unit">px</span></div>
+        <label class="lbl" for="d-speck" id="dSpeckL" title="Shapes smaller than this start hidden">Smallest shape kept</label>
+        <div class="step" data-k="speck"><button class="small" data-d="-1" aria-label="Keep smaller shapes">−</button><input type="text" inputmode="decimal" id="d-speck" autocomplete="off"><button class="small" data-d="1" aria-label="Keep only larger shapes">+</button><span class="unit">px across</span></div>
+        <label class="lbl" for="d-colors" id="dColorsL" title="How different two colors must be to stay apart">Color tolerance</label>
+        <div class="step" data-k="colors" id="dColorsW"><button class="small" data-d="-1" aria-label="Lower the color tolerance">−</button><input type="text" inputmode="decimal" id="d-colors" autocomplete="off"><button class="small" data-d="1" aria-label="Raise the color tolerance">+</button></div>
+      </div>
+      <div class="note" id="detectNote"></div>
+    </div>
+  </section>
+
+  <section class="pane" id="pane-shapes">
+    <div class="empty">Open an image to see its shapes.</div>
+    <div class="group">
+      <div class="target">
+        <button id="sPick" aria-expanded="false" aria-controls="list" title="Choose what your changes apply to"><span id="sTitle">All shapes</span><span class="caret" aria-hidden="true">▾</span></button>
+        <button id="zsel" class="small" title="Zoom to the selected shape">Zoom to shape</button>
+      </div>
+      <div class="slist" id="list" role="listbox" aria-label="Shapes, top layer first" aria-multiselectable="true"></div>
+      <div class="row listops" id="listOps" hidden><button id="joinGo" class="small" title="Join the ticked regions into one shape (they must touch)">Join</button><button id="sDelete" class="small" title="Delete the ticked shape you made; its regions stay">Delete shape</button></div>
+      <div class="warn" id="allWarn">Changes here replace each shape's own settings.</div>
+      <div class="lineinfo" id="lineInfo" hidden></div>
+    </div>
+    <div class="group" id="ptsGroup">
+      <div class="section-title">Points</div>
+      <div class="row" id="ptsRow">
+        <button id="kMinus" title="One point fewer (−)" aria-label="One point fewer">−</button><span class="kval" id="sKVal">–</span><button id="kPlus" title="One point more (+)" aria-label="One point more">+</button>
+      </div>
+      <div class="row" id="bestRow" style="margin-top:8px">
+        <span class="match" id="matchW" title="How much the vector shape and the traced shape overlap"><span id="sMatch">–</span> match</span>
+        <button id="sBest" class="best" title="Back to best fit">Best fit</button>
+      </div>
+    </div>
+    <div class="group" id="cornerGroup">
+      <div class="section-title">Corners</div>
+      <div class="row"><button id="cSharp" title="One point where the two sides cross">Sharp</button><button id="cRound" title="Keep the rounding found in the image">Rounded</button><button id="sEll" hidden></button></div>
+    </div>
+    <div class="group">
+      <div class="section-title">Fill</div>
+      <div class="fills" id="fillRow"></div>
+    </div>
+    <div class="group">
+      <div class="section-title">Show</div>
+      <div class="row" id="toggles" role="group" aria-label="What is drawn"></div>
+    </div>
+  </section>
+
+  <section class="pane" id="pane-export">
+    <div class="empty">Open an image to export it.</div>
+    <div class="group" id="workGroup">
+      <div class="section-title">%APP_NAME% file</div>
+      <details class="astext">
+        <summary>Choices as text</summary>
+        <div class="row" style="margin:8px 0 6px"><button id="cpSettings" class="small" title="Copy your choices, without the image">Copy</button><button id="ldSettings" class="small" title="Apply pasted choices to the open image">Load pasted text</button></div>
+        <textarea id="settingsBox" placeholder="Paste choices here, then Load" aria-label="Choices as text"></textarea>
+      </details>
+      <div class="foot"><button id="svWork" title="Download the image and every choice in one file, to open again later">Save working file</button></div>
+    </div>
+    <div class="group" id="canvasGroup">
+      <div class="section-title">Canvas</div>
+      <div class="opts">
+        <span class="lbl">Frame</span><div class="row"><select id="xCrop" aria-label="Frame" title="The area the SVG and the image show"><option value="image">Same as the source</option><option value="tight">Tight around the shapes</option></select><label class="chk" title="Make the frame square"><input type="checkbox" id="xSquare"> square</label></div>
+        <span class="lbl">Padding</span><div class="row"><input type="number" id="xPad" min="0" max="50" step="1" value="0" style="width:64px" aria-label="Padding percent" title="Space around the frame, as a percent of its longer side"><span class="lbl">%</span></div>
+        <span class="lbl" id="xSeamsL" hidden>Seams</span><label class="chk" id="xSeamsW" hidden title="Hides hairline gaps between touching colors"><input type="checkbox" id="xSeams" checked> close seams</label>
+      </div>
+    </div>
+    <div class="group" id="svgGroup">
+      <div class="section-title">SVG export</div>
+      <div class="readout" id="stats">
+        <div><span class="big" id="tPts">–</span> <span class="lbl">points</span></div>
+        <div><span class="big" id="tShown">–</span> <span class="lbl" id="tShownL">shown</span></div>
+        <div><span class="big" id="tHidden">–</span> <span class="lbl">hidden</span></div>
+        <div><span class="big" id="tAdj">–</span> <span class="lbl" id="tAdjL">adjusted</span></div>
+      </div>
+      <div class="opts">
+        <span class="lbl">Title</span><input type="text" id="xTitle" placeholder="For screen readers" aria-label="Title">
+        <span class="lbl">Inherit color</span><select id="xInherit" aria-label="Color that follows the page's text color" title="Follows the page's text color when the SVG is inline"></select>
+        <span class="lbl">Decimals</span><div class="row"><select id="xPrec" aria-label="Decimal places" title="Decimal places in the numbers"><option>0</option><option>1</option><option selected>2</option></select></div>
+        <span class="lbl">Write</span><div class="row"><label class="chk" title="No spaces or line breaks that are not needed"><input type="checkbox" id="xMin"> minify</label><label class="chk" title="One path per shape, with an id"><input type="checkbox" id="xIds"> name each shape</label></div>
+      </div>
+      <div class="foot"><button id="cpSvg" title="Copy the SVG text">Copy SVG</button><button class="primary" id="dlSvg" title="Download the SVG">Save SVG</button><span class="lbl" id="xSize"></span></div>
+    </div>
+    <div class="group" id="imageGroup">
+      <div class="section-title">Image export</div>
+      <div class="opts">
+        <span class="lbl">Format</span><div class="seg" id="iFormat" role="group" aria-label="Image format"><button data-f="png" title="Lossless, keeps transparency">PNG</button><button data-f="webp" title="Small files, keeps transparency">WebP</button><button data-f="jpg" title="Small files, no transparency">JPG</button></div>
+        <span class="lbl">Size</span><div class="row"><input type="number" id="iW" min="8" max="8192" step="1" style="width:76px" aria-label="Width, px" title="Width, px"><span class="lbl">×</span><input type="number" id="iH" min="8" max="8192" step="1" style="width:76px" aria-label="Height, px" title="Height, px"><span class="lbl">px</span></div>
+        <span></span><label class="chk" title="Keep the size in the artwork's proportions, so there are no empty bands"><input type="checkbox" id="iMatch" checked> match artwork shape</label>
+        <span class="lbl">Margin</span><div class="row"><input type="number" id="iMargin" min="0" max="45" step="1" value="0" style="width:64px" aria-label="Margin percent" title="Space on every side, as a percent of the side the artwork fills"><span class="lbl">%</span></div>
+        <span class="lbl">Background</span><div class="row"><select id="iBgMode" aria-label="Background"><option value="clear">Transparent</option><option value="solid">Color</option></select><input type="color" id="iBg" value="#ffffff" aria-label="Background color" title="Background color"></div>
+        <span class="lbl" id="iQualL">Quality</span><div class="row" id="iQualW"><input type="number" id="iQual" min="1" max="100" step="1" value="90" style="width:64px" aria-label="Quality" title="Higher: better looking, larger file"><span class="lbl">of 100</span></div>
+      </div>
+      <div class="note" id="iNote"></div>
+      <div class="foot"><button class="primary" id="dlImg" title="Download the image">Save image</button><span class="lbl" id="iOut"></span></div>
+    </div>
+  </section>
+</div>
+<dialog id="colors" aria-labelledby="colorsTitle">
+  <div class="head"><h2 id="colorsTitle">Colors</h2><button id="colorsClose">Done</button></div>
+  <div class="pal" id="palette"></div>
+  <div class="row"><button id="addColor">Add color</button><button id="resetColors" title="Back to the colors found in the image">Reset colors</button></div>
+</dialog>
+<dialog id="guideBox" class="guidebox" aria-label="Guide">
+  <div class="head"><h2>Guide</h2><button id="guideClose">Close</button></div>
+  <iframe id="guideFrame" title="Guide"></iframe>
+</dialog>
+<input type="file" id="imageFile" accept="image/*,.png,.json,application/json" style="display:none">
+<input type="file" id="workFile" accept=".json,application/json" style="display:none">
+<div class="tip" id="tip"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

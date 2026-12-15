@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test shapes: shape fitting</title>
+<meta name="claude:search" content="An interactive tool for turning a raster logo into smooth vector outlines, one shape at a time. Pick a shape on the artwork, choose how many curve points it uses with a slider that starts at its best fit, set fill colors and a background, pin points where you want them, and compare the result with the original, including a difference view. A vector tracing, curve simplification and point density editor.">
+<style>
+.app {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e2e2de;
+  --text-primary: #191919; --text-secondary: #666666; --grid: #ececea;
+  --series-1: #257de0; --accent-2: #f47230; --corner: #6a4ce2; --outline: #ec4647;
+  --ink: #9a9a9a; --band: rgba(37,125,224,.13);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .app {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #2e2e2e;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #262626;
+    --series-1: #338ced; --accent-2: #e76624; --corner: #9887ef; --outline: #eb6263;
+    --ink: #5a5a5a; --band: rgba(51,140,237,.2);
+  }
+}
+:root[data-theme="dark"] .app {
+  color-scheme: dark;
+  --surface-0: #111111; --surface-1: #191919; --border: #2e2e2e;
+  --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #262626;
+  --series-1: #338ced; --accent-2: #e76624; --corner: #9887ef; --outline: #eb6263;
+  --ink: #5a5a5a; --band: rgba(51,140,237,.2);
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; }
+body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 420px; height: 100vh; background: var(--surface-0); color: var(--text-primary); }
+.stage { position: relative; overflow: hidden; background: var(--surface-1); border-right: 1px solid var(--border); touch-action: none; }
+.stage.pin { cursor: crosshair; }
+.stage.dragging { cursor: grabbing; }
+canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hint { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: var(--text-secondary); pointer-events: none; background: var(--surface-1); padding: 2px 6px; border-radius: 5px; }
+.zoomctl { position: absolute; right: 12px; top: 12px; display: flex; gap: 4px; }
+.busy { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: var(--surface-1); border: 1px solid var(--border); padding: 5px 12px; border-radius: 99px; font-size: 13px; color: var(--text-secondary); }
+.panel { overflow-y: auto; padding: 16px 16px 28px; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 17px; margin: 0; font-weight: 600; }
+h2 { font-size: 15px; margin: 0; font-weight: 600; }
+.sub { color: var(--text-secondary); font-size: 12.5px; }
+.row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.readout { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+.big { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.lbl { font-size: 12px; color: var(--text-secondary); }
+input[type=range] { flex: 1; accent-color: var(--series-1); }
+.ends { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--text-secondary); }
+button { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+button:hover { border-color: var(--text-secondary); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--series-1); outline-offset: 1px; }
+button.on { border-color: var(--series-1); box-shadow: inset 0 0 0 1px var(--series-1); }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.states { display: flex; flex-direction: column; gap: 5px; }
+.states button { display: grid; grid-template-columns: 54px 1fr auto; text-align: left; align-items: baseline; gap: 8px; padding: 6px 9px; }
+.states .pts { font-weight: 600; font-variant-numeric: tabular-nums; }
+.states .meta { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tag { font-size: 11px; color: var(--series-1); font-weight: 600; }
+.section-title { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.12); display: none; z-index: 5; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.picker { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; }
+.picker #sPick { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 15px; font-weight: 600; padding: 6px 10px; text-align: left; }
+.picker #sPick .meta { font-size: 12px; font-weight: 400; color: var(--text-secondary); }
+.slist { display: none; flex-direction: column; gap: 3px; max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 5px; background: var(--surface-0); }
+.slist.open { display: flex; }
+.slist button { display: grid; grid-template-columns: 16px 1fr auto 10px; gap: 8px; align-items: center; text-align: left; padding: 5px 8px; font-size: 13px; font-variant-numeric: tabular-nums; flex: none; }
+.slist .dot { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--border); }
+.slist .n { color: var(--text-secondary); font-size: 12px; }
+.slist .adj { color: var(--series-1); }
+.slist .grp { font-size: 12px; font-weight: 600; color: var(--text-secondary); padding: 6px 4px 2px; }
+.slist button.hid { opacity: .7; border-style: dashed; }
+.dual { display: grid; grid-template-columns: 44px auto 1fr auto 52px; gap: 6px; align-items: center; }
+.kval { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+.dual .val { font-variant-numeric: tabular-nums; font-size: 12.5px; text-align: right; }
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 5px; }
+.list button { display: flex; justify-content: space-between; gap: 6px; padding: 4px 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.list button .n { color: var(--text-secondary); }
+.list button.adj .n::after { content: " •"; color: var(--series-1); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-secondary); }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.sw.sq { border-radius: 2px; }
+.sw.ring { border: 2px solid var(--text-primary); width: 11px; height: 11px; }
+.sw.dia { transform: rotate(45deg); border-radius: 1px; width: 9px; height: 9px; border: 2px solid var(--corner); margin: 0 3px 0 2px; }
+.sw.dia.hollow { background: var(--surface-1); }
+.pal { display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; }
+.pal .chip { display: grid; grid-template-columns: 34px 62px 1fr auto auto; gap: 8px; align-items: center; background: var(--surface-1); border: 1px solid var(--border); border-radius: 7px; padding: 4px 6px; }
+.pal input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: none; cursor: pointer; }
+.pal .hex { font: 12.5px ui-monospace, monospace; }
+.pal .n { font-size: 12px; color: var(--text-secondary); }
+.pal .op { display: flex; align-items: center; gap: 3px; font-size: 12px; color: var(--text-secondary); }
+input[type=number], input[type=text], select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); color: var(--text-primary); }
+.pal input[type=number] { width: 54px; }
+.opts { display: grid; grid-template-columns: 96px 1fr; gap: 7px 8px; align-items: center; margin-bottom: 10px; }
+.opts label.chk { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.opts input[type=text] { width: 100%; }
+.fills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fills button { width: 30px; height: 30px; padding: 0; border-radius: 7px; }
+.fills button.on { box-shadow: 0 0 0 2px var(--surface-1), 0 0 0 4px var(--series-1); border-color: transparent; }
+.nofill { background: repeating-conic-gradient(#bbb 0 25%, #fff 0 50%) 0 0 / 10px 10px !important; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 7px 0 0 7px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 7px 7px 0; }
+.seg button.on { position: relative; z-index: 1; }
+.showrow { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: center; margin-bottom: 6px; }
+.note { font-size: 12px; color: var(--text-secondary); }
+textarea { width: 100%; min-height: 70px; font: 12px ui-monospace, monospace; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); color: var(--text-primary); padding: 6px; }
+details summary { cursor: pointer; font-size: 13px; }
+@media (max-width: 860px) { .app { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; } .stage { height: 55vh; border-right: 0; border-bottom: 1px solid var(--border); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="busy" id="busy"><span id="busyText">Preparing shapes…</span><label style="margin-left:10px"><input type="checkbox" id="liveChk" checked> show it live</label><button id="busyStop" style="margin-left:8px;padding:1px 9px;font-size:12px" title="Stop refining; shapes not reached yet keep a quicker, rougher fit">Stop</button></div>
+    <div class="zoomctl"><button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">−</button><button id="zfit" title="Show the whole image">Fit</button><button id="zsel" title="Zoom to the selected shape" style="display:none">Zoom to shape</button></div>
+    <div class="hint" id="hint">Click a shape to select it, again for the one around it · scroll to zoom · drag to pan · double-click to fit</div>
+  </div>
+  <div class="panel">
+    <div>
+      <h1>Test shapes: shape fitting</h1>
+      <div class="sub" id="srcline"></div>
+    </div>
+
+    <div class="readout">
+      <div><div class="big" id="tPts">–</div><div class="lbl">points in total</div></div>
+      <div><div class="big" id="tShapes">–</div><div class="lbl" id="tShapesL">shapes</div></div>
+      <div><div class="big" id="tAdj">–</div><div class="lbl">adjusted by you</div></div>
+    </div>
+
+    <div>
+      <div class="row"><button id="allBest" title="Return every shape to its own best fit, finishing any fitting that was stopped. Pins, colors and hidden shapes are kept.">Best-fit all</button></div>
+      <div class="note" id="noiseNote" style="margin-top:6px"></div>
+    </div>
+
+    <div>
+      <div class="section-title">Colors (found in the image; shapes with nearly the same color share one). The % is opacity.</div>
+      <div class="pal" id="palette"></div>
+      <div class="row"><button id="addColor">Add color</button><button id="resetColors" title="Back to the colors found in the image">Reset colors</button></div>
+    </div>
+
+    <div class="card" id="sel">
+      <div class="picker"><button id="sPrev" title="Previous shape" aria-label="Previous shape">◀</button><button id="sPick" aria-expanded="false" title="Show all shapes"><span id="sTitle">Shape</span><span class="meta" id="sPickMeta"></span></button><button id="sNext" title="Next shape" aria-label="Next shape">▶</button></div>
+      <div class="slist" id="list"></div>
+      <div class="so readout">
+        <div><div class="big" id="sPts">–</div><div class="lbl">points</div></div>
+        <div><div class="big" id="sRms">–</div><div class="lbl" id="sRmsX">of the noise floor</div></div>
+        <div><div class="big" id="sShift">–</div><div class="lbl">largest shift</div></div>
+        <div><div class="big" id="sArea">–</div><div class="lbl">area match</div></div>
+      </div>
+      <div class="so" id="ellRow" style="display:none">
+        <div class="note" id="ellNote" style="margin-bottom:6px"></div>
+        <button id="sEll"></button>
+      </div>
+      <div class="so co" id="cornerRow" style="display:none">
+        <div class="section-title">Corners</div>
+        <div class="row"><button id="cSharp" title="Every corner is one point where its two sides cross">All sharp</button><button id="cRound" title="Every corner keeps the rounding found in the image">All rounded</button></div>
+        <div class="note" id="cornerNote" style="margin-top:4px"></div>
+      </div>
+      <div class="so co">
+        <div class="section-title">Points</div>
+        <div class="row"><button id="kMinus" title="One point fewer (−)" aria-label="One point fewer">−</button><span class="kval" id="sKVal"></span><button id="kPlus" title="One point more (+)" aria-label="One point more">+</button><button id="sBest" title="Return this shape to its best fit">Back to best fit</button></div>
+        <div class="note" id="sKNote" style="margin-top:4px"></div>
+      </div>
+      <div>
+        <div class="section-title" id="fillTitle">Fill</div>
+        <div class="fills" id="fillRow"></div>
+      </div>
+      <div class="so row">
+        <button id="pinMode" title="Click the outline to pin a point there; click a pin to remove it">Pin points</button>
+        <button id="clearPins">Clear pins</button>
+        <button id="zUp" title="Paint this shape over the next one above it">Bring forward</button>
+        <button id="zDown" title="Paint this shape under the next one below it">Send backward</button>
+        <button id="sHide" title="A hidden shape stays in the working file but is left out of the SVG. Show it again from the shape list.">Hide shape</button>
+      </div>
+      <div class="note" id="pinNote" style="display:none">Pin mode: click this shape's outline to keep a point there; click a pin to remove it. The shape refits around your pins.</div>
+    </div>
+
+    <div>
+      <div class="section-title">Show</div>
+      <div class="showrow"><span class="lbl">Source</span><div class="seg" id="srcSeg"></div></div>
+      <div class="showrow"><span class="lbl">SVG</span><div class="row" id="toggles"></div></div>
+      <div class="legend" id="legend" style="margin-top:8px"></div>
+    </div>
+
+    <div>
+      <div class="section-title">Export</div>
+      <div class="opts">
+        <span class="lbl">Canvas</span><div class="row"><select id="xCrop" aria-label="Canvas"><option value="image">Same as the source</option><option value="tight">Tight around the shapes</option></select><label class="chk"><input type="checkbox" id="xSquare"> square</label></div>
+        <span class="lbl">Padding</span><div class="row"><input type="number" id="xPad" min="0" max="50" step="1" value="0" style="width:64px" aria-label="Padding percent"><span class="lbl">% of the larger side</span></div>
+        <span class="lbl">Title</span><input type="text" id="xTitle" placeholder="Read out by screen readers" aria-label="Title">
+        <span class="lbl">Inherit color</span><select id="xInherit" aria-label="Color that follows the page's text color"></select>
+        <span class="lbl">Decimals</span><div class="row"><select id="xPrec" aria-label="Decimal places"><option>0</option><option>1</option><option selected>2</option></select><label class="chk"><input type="checkbox" id="xMin"> minify</label><label class="chk"><input type="checkbox" id="xIds"> name each shape</label></div>
+      </div>
+      <div class="row"><button id="cpSvg">Copy SVG</button><button id="dlSvg">Download SVG</button><span class="lbl" id="xSize"></span></div>
+      <div class="note" style="margin-top:6px">Shapes and a background with no fill are left transparent. An inherited color follows the text color of the page, but only when the SVG is placed inline in the page's HTML; loaded as an image file it shows as black.</div>
+    </div>
+
+    <div class="so">
+      <div class="section-title">Working file</div>
+      <div class="note" style="margin-bottom:6px">Everything you have chosen here: points, corners, pins, colors, stacking, hidden shapes and export options. The SVG does not keep these, so save the working file to change something later. Open it in this page for the same image. Your choices are also remembered in this browser.</div>
+      <div class="row"><button id="svWork">Save working file</button><button id="opWork">Open working file</button><input type="file" id="workFile" accept=".json,application/json" style="display:none"><span class="lbl" id="workNote"></span></div>
+    </div>
+    <details>
+      <summary>Working file as text</summary>
+      <div class="note" style="margin:6px 0">The same content, to copy or paste. The command line takes it with <code>--settings</code>.</div>
+      <div class="row"><button id="cpSettings">Copy</button><button id="ldSettings">Load pasted text</button></div>
+      <textarea id="settingsBox" placeholder="Paste a working file's text here, then Load" style="margin-top:6px"></textarea>
+    </details>
+
+    <div class="note">Points are read straight from the SVG path: every curve or straight line ends at one. Straight strokes are written as true lines, with a point at each end. For every count, the points are placed from scratch to give the least mismatch, weighted by how thick the mismatch is. Each shape starts at its best fit; − and + move it away from that by a point at a time. Keys: − and + change points, ← and → step through shapes, Esc clears the selection.</div>
+  </div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+{
+const D = {"source":"shapes-test.png","stem":"shapes-test","w":261.0,"h":196.0,"ink":"data:image/png;base64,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","src":"data:image/png;base64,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","palette":["#c81e28","#1ea05a","#1e5ac8"],"background":-1,"step":0.5,"noise":0.14142541009907483,"shapes":[{"p":[4489,821,4444,829,4397,835,4348,838,4300,842,4253,850,4207,859,4161,868,4115,878,4068,886,4022,895,3976,904,3929,912,3882,920,3836,930,3791,941,3746,953,3701,967,3657,981,3613,994,3568,1007,3524,1021,3480,1037,3437,1054,3394,1070,3351,1087,3309,1105,3265,1121,3223,1140,3182,1161,3140,1182,3098,1201,3056,1220,3015,1240,2974,1263,2933,1285,2892,1306,2850,1327,2810,1349,2769,1373,2729,1396,2689,1419,2649,1445,2610,1471,2571,1498,2533,1525,2495,1554,2457,1584,2419,1612,2380,1639,2342,1668,2304,1698,2267,1729,2230,1760,2192,1790,2155,1821,2120,1856,2084,1891,2049,1926,2013,1962,1978,1997,1943,2032,1907,2068,1872,2103,1837,2138,1803,2174,1772,2211,1743,2249,1713,2287,1683,2325,1656,2363,1629,2402,1601,2441,1571,2478,1541,2516,1512,2554,1485,2593,1460,2632,1435,2672,1410,2712,1386,2752,1361,2791,1337,2831,1313,2872,1292,2913,1272,2954,1253,2996,1233,3038,1211,3079,1189,3120,1167,3161,1148,3203,1130,3246,1113,3289,1097,3332,1081,3375,1063,3418,1044,3460,1028,3503,1016,3548,1005,3594,993,3639,979,3683,963,3726,946,3770,933,3814,923,3860,915,3906,908,3954,900,4000,891,4046,881,4092,871,4138,863,4185,855,4232,846,4278,840,4325,837,4374,833,4423,826,4470,819,4517,814,4565,813,4614,813,4664,812,4714,812,4764,812,4814,812,4864,812,4914,813,4964,813,5014,814,5063,819,5111,827,5158,834,5205,837,5254,840,5303,846,5350,855,5397,863,5443,872,5489,882,5535,891,5581,900,5628,909,5674,915,5721,923,5768,933,5814,945,5859,959,5903,974,5947,989,5991,1003,6035,1015,6080,1029,6125,1045,6168,1064,6210,1082,6253,1098,6296,1114,6339,1132,6382,1150,6424,1169,6466,1190,6508,1212,6549,1234,6589,1255,6631,1274,6673,1293,6715,1314,6756,1338,6797,1362,6836,1387,6876,1411,6916,1436,6956,1461,6996,1487,7035,1513,7074,1542,7112,1573,7149,1603,7187,1631,7225,1658,7264,1686,7302,1715,7340,1745,7378,1774,7416,1805,7453,1839,7489,1874,7524,1910,7560,1945,7595,1980,7630,2016,7666,2051,7701,2086,7736,2122,7772,2158,7806,2195,7837,2232,7867,2270,7898,2306,7930,2343,7961,2382,7989,2421,8016,2459,8043,2497,8072,2535,8102,2574,8129,2613,8155,2653,8179,2693,8203,2732,8230,2771,8258,2811,8281,2852,8302,2894,8321,2936,8341,2977,8363,3018,8385,3059,8406,3101,8426,3143,8444,3185,8464,3228,8482,3270,8499,3313,8517,3355,8537,3397,8555,3441,8570,3486,8583,3530,8597,3573,8614,3615,8634,3658,8650,3703,8663,3748,8674,3794,8684,3840,8693,3886,8703,3932,8712,3979,8721,4024,8733,4068,8746,4114,8756,4161,8762,4209,8769,4256,8776,4303,8783,4351,8786,4401,8788,4450,8790,4498,8796,4544,8804,4592,8810,4641,8812,4691,8812,4741,8812,4791,8812,4841,8812,4891,8812,4941,8812,4990,8812,5039,8809,5087,8803,5134,8795,5181,8790,5230,8788,5280,8786,5328,8782,5375,8775,5422,8768,5470,8762,5517,8754,5562,8744,5607,8732,5653,8720,5698,8711,5745,8701,5791,8692,5837,8682,5882,8671,5926,8657,5970,8643,6014,8628,6058,8612,6101,8597,6147,8586,6192,8574,6235,8558,6277,8537,6318,8516,6360,8497,6403,8480,6445,8462,6487,8441,6529,8422,6571,8403,6613,8383,6654,8362,6695,8339,6736,8317,6777,8296,6818,8274,6858,8250,6898,8227,6938,8203,6978,8178,7016,8150,7054,8121,7092,8092,7131,8065,7170,8039,7209,8012,7248,7984,7286,7956,7323,7925,7360,7894,7398,7864,7435,7834,7472,7801,7508,7767,7543,7732,7578,7697,7614,7661,7649,7626,7685,7590,7720,7555,7755,7520,7790,7484,7824,7448,7855,7411,7885,7373,7914,7336,7944,7298,7973,7260,8003,7222,8032,7184,8059,7146,8085,7107,8112,7068,8140,7029,8166,6990,8192,6951,8216,6911,8240,6871,8264,6830,8287,6790,8309,6749,8332,6709,8354,6668,8374,6626,8393,6584,8415,6543,8437,6502,8458,6461,8477,6419,8494,6376,8512,6333,8532,6291,8550,6249,8567,6206,8581,6162,8593,6117,8606,6072,8621,6029,8638,5985,8653,5942,8667,5897,8679,5852,8687,5806,8695,5759,8705,5713,8716,5668,8728,5623,8741,5578,8753,5533,8760,5486,8765,5438,8771,5390,8779,5344,8785,5296,8787,5247,8789,5198,8792,5149,8799,5102,8807,5055,8811,5007,8812,4958,8812,4908,8812,4858,8812,4808,8812,4758,8812,4708,8812,4658,8810,4609,8805,4561,8797,4514,8791,4467,8788,4418,8787,4368,8785,4319,8779,4272,8771,4225,8764,4178,8759,4130,8750,4083,8738,4039,8724,3994,8713,3949,8702,3903,8693,3857,8686,3810,8677,3764,8665,3719,8650,3675,8634,3632,8617,3589,8602,3545,8590,3500,8578,3455,8563,3411,8545,3369,8526,3326,8508,3284,8490,3241,8472,3199,8454,3156,8434,3114,8412,3073,8390,3033,8369,2991,8350,2949,8330,2907,8310,2866,8287,2825,8263,2785,8238,2745,8212,2706,8187,2667,8161,2627,8134,2589,8107,2550,8080,2511,8053,2472,8027,2433,8000,2394,7972,2356,7941,2319,7909,2282,7878,2245,7849,2207,7817,2170,7784,2134,7748,2098,7713,2063,7678,2028,7642,1992,7607,1957,7572,1922,7536,1886,7501,1851,7465,1817,7428,1786,7390,1757,7353,1726,7316,1695,7278,1665,7239,1638,7200,1611,7162,1582,7125,1551,7088,1521,7049,1493,7010,1467,6971,1441,6931,1416,6891,1392,6851,1368,6811,1344,6770,1322,6728,1303,6686,1283,6645,1261,6605,1239,6564,1217,6522,1197,6479,1179,6438,1159,6396,1138,6354,1120,6311,1103,6268,1086,6225,1068,6182,1052,6139,1036,6095,1020,6051,1006,6006,993,5962,979,5918,965,5874,951,5829,939,5783,928,5737,918,5691,908,5645,899,5599,891,5551,884,5505,876,5459,867,5413,857,5366,848,5319,841,5270,838,5221,836,5173,832,5126,825,5079,818,5030,814,4981,813,4931,813,4881,812,4831,812,4781,812,4731,812,4681,812,4631,813,4582,813,4534,815],"c":[],"cand":[0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,68,72,76,80,84,88,92,96,100,104,108,112,116,120,124,128,132,136,140,144,148,152,156,160,164,168,172,176,180,184,188,192,196,200,204,208,212,216,220,224,228,232,236,240,244,248,252,256,260,264,268,272,276,280,284,288,292,296,300,304,308,312,316,320,324,328,332,336,340,344,348,352,356,360,364,368,372,376,380,384,388,392,396,400,404,408,412,416,420,424,428,432,436,440,444,448,452,456,460,464,468,472,476,480,484,488,492,496,500,504,508,512,516,520,524,528],"parent":-1,"fill":0,"hidden":"","z":3,"ell":{"cx":48.12,"cy":48.12,"rx":40.0,"ry":40.0,"rot":0.0,"circle":true,"x1":88.12,"y1":48.12,"x2":8.12,"y2":48.12,"rms":0.029,"mx":0.078},"lines":[],"j":[]},{"p":[22263,796,22218,804,22172,810,22123,812,22073,812,22023,813,21973,813,21924,815,21876,821,21830,829,21782,835,21734,839,21686,845,21640,853,21592,859,21544,864,21497,871,21451,880,21404,887,21357,895,21311,904,21263,910,21215,914,21167,919,21120,927,21074,936,21028,945,20982,956,20937,967,20891,977,20845,986,20798,995,20752,1004,20706,1012,20659,1020,20612,1029,20566,1037,20520,1046,20475,1058,20430,1071,20385,1083,20340,1094,20294,1105,20248,1115,20202,1125,20157,1135,20111,1147,20067,1161,20023,1176,19979,1190,19935,1203,19888,1212,19842,1222,19798,1234,19754,1249,19710,1264,19666,1278,19622,1292,19577,1306,19532,1318,19488,1331,19444,1345,19401,1362,19357,1379,19313,1392,19267,1403,19222,1414,19178,1427,19134,1443,19091,1460,19048,1477,19005,1493,18961,1507,18916,1520,18872,1534,18828,1550,18786,1568,18744,1587,18701,1606,18657,1620,18613,1633,18568,1647,18526,1664,18484,1684,18441,1702,18398,1719,18356,1738,18314,1758,18272,1777,18230,1795,18187,1812,18143,1826,18098,1839,18053,1852,18010,1869,17968,1888,17926,1906,17883,1924,17841,1944,17801,1967,17760,1989,17718,2009,17676,2026,17633,2045,17592,2065,17550,2086,17508,2104,17465,2121,17423,2140,17381,2161,17340,2182,17298,2201,17256,2220,17214,2241,17174,2263,17133,2285,17092,2306,17050,2327,17009,2349,16969,2373,16928,2395,16887,2416,16846,2438,16806,2461,16765,2482,16723,2502,16680,2521,16639,2541,16598,2564,16559,2589,16519,2613,16478,2637,16437,2658,16396,2679,16354,2699,16314,2722,16275,2750,16237,2777,16196,2801,16155,2821,16113,2841,16073,2864,16033,2889,15993,2913,15953,2938,15914,2965,15875,2991,15836,3016,15796,3040,15756,3065,15716,3089,15676,3114,15637,3141,15598,3168,15558,3192,15518,3215,15478,3239,15439,3265,15400,3293,15362,3321,15324,3350,15286,3379,15246,3404,15207,3429,15168,3457,15131,3487,15092,3515,15053,3541,15014,3568,14975,3594,14937,3622,14899,3652,14862,3683,14824,3713,14786,3742,14748,3770,14710,3799,14672,3829,14635,3859,14597,3889,14560,3919,14523,3951,14485,3981,14448,4011,14410,4042,14374,4074,14337,4105,14299,4134,14262,4166,14226,4199,14190,4233,14153,4264,14115,4294,14078,4325,14042,4359,14006,4394,13971,4429,13935,4464,13899,4498,13862,4529,13825,4559,13788,4590,13753,4625,13722,4661,13693,4699,13661,4736,13627,4772,13592,4808,13557,4843,13522,4878,13486,4914,13451,4949,13416,4985,13382,5021,13351,5058,13322,5095,13292,5133,13262,5171,13233,5209,13203,5246,13174,5284,13145,5322,13115,5360,13086,5398,13058,5436,13031,5475,13003,5514,12974,5551,12944,5589,12917,5628,12890,5667,12864,5706,12838,5745,12814,5785,12791,5826,12766,5866,12742,5906,12721,5947,12703,5989,12683,6031,12660,6071,12637,6112,12618,6154,12600,6197,12582,6239,12561,6281,12540,6322,12521,6364,12505,6407,12488,6450,12471,6493,12456,6537,12443,6582,12431,6627,12419,6672,12407,6717,12397,6762,12388,6809,12380,6855,12371,6902,12364,6949,12359,6997,12352,7044,12344,7091,12340,7139,12340,7187,12344,7235,12352,7282,12359,7329,12364,7377,12371,7424,12381,7470,12392,7515,12403,7561,12412,7607,12423,7653,12439,7696,12459,7738,12479,7779,12497,7822,12518,7863,12542,7903,12569,7942,12598,7980,12627,8018,12658,8055,12692,8091,12727,8127,12762,8162,12797,8197,12833,8231,12870,8262,12909,8290,12948,8317,12987,8343,13026,8369,13067,8393,13107,8416,13147,8440,13187,8463,13229,8482,13272,8500,13314,8518,13356,8539,13397,8560,13440,8579,13483,8594,13527,8609,13571,8623,13615,8638,13659,8653,13703,8667,13748,8679,13794,8689,13840,8697,13886,8707,13932,8717,13978,8728,14022,8741,14067,8753,14114,8762,14161,8769,14207,8777,14255,8783,14303,8787,14353,8788,14402,8789,14451,8793,14498,8799,14545,8807,14593,8811,14643,8812,14693,8812,14743,8812,14793,8812,14843,8812,14893,8812,14943,8812,14993,8812,15043,8812,15093,8812,15143,8812,15193,8812,15243,8812,15293,8812,15343,8812,15393,8812,15442,8812,15491,8809,15539,8803,15585,8795,15633,8790,15682,8788,15732,8787,15782,8786,15830,8782,15877,8775,15924,8768,15972,8764,16022,8762,16070,8758,16117,8752,16163,8742,16209,8731,16255,8721,16301,8713,16348,8705,16394,8696,16442,8690,16490,8686,16538,8680,16584,8672,16631,8664,16677,8655,16723,8644,16768,8632,16813,8621,16860,8613,16907,8605,16953,8596,16999,8587,17046,8579,17092,8569,17137,8558,17182,8546,17227,8533,17271,8520,17316,8507,17362,8497,17408,8488,17455,8479,17500,8468,17545,8456,17590,8444,17634,8430,17679,8416,17723,8403,17768,8392,17814,8381,17859,8370,17903,8355,17946,8338,17989,8322,18034,8309,18080,8298,18125,8287,18170,8275,18214,8260,18257,8244,18300,8227,18343,8211,18388,8197,18433,8185,18478,8174,18523,8163,18568,8150,18611,8133,18653,8114,18696,8095,18739,8080,18784,8068,18828,8054,18871,8036,18913,8017,18956,7999,18999,7984,19044,7970,19088,7956,19132,7942,19175,7925,19217,7907,19260,7889,19302,7870,19343,7848,19384,7825,19426,7806,19470,7792,19515,7780,19559,7765,19602,7748,19644,7730,19686,7711,19729,7692,19771,7675,19814,7657,19855,7636,19897,7615,19939,7596,19982,7579,20024,7560,20064,7537,20105,7514,20147,7495,20190,7478,20232,7459,20273,7438,20314,7417,20357,7398,20400,7381,20442,7363,20483,7342,20524,7318,20564,7294,20604,7271,20644,7248,20685,7224,20725,7202,20767,7181,20808,7160,20849,7138,20890,7116,20932,7098,20975,7081,21017,7061,21057,7037,21096,7011,21136,6986,21176,6963,21217,6940,21258,6919,21300,6898,21341,6876,21381,6852,21421,6830,21463,6809,21503,6786,21543,6762,21583,6737,21622,6711,21662,6686,21701,6660,21740,6633,21779,6606,21818,6581,21859,6558,21899,6533,21939,6509,21979,6485,22018,6460,22058,6434,22097,6408,22136,6382,22175,6356,22214,6330,22253,6303,22292,6275,22330,6246,22368,6218,22408,6193,22447,6168,22486,6141,22525,6114,22564,6087,22603,6060,22641,6032,22679,6003,22717,5975,22755,5945,22792,5914,22830,5885,22868,5856,22906,5827,22944,5798,22982,5768,23019,5738,23057,5709,23094,5678,23131,5647,23169,5616,23206,5586,23243,5555,23280,5523,23317,5492,23355,5462,23392,5431,23428,5397,23464,5363,23501,5332,23539,5303,23576,5272,23612,5238,23647,5203,23683,5167,23718,5132,23753,5097,23789,5061,23824,5026,23859,4991,23895,4955,23930,4920,23966,4884,24001,4849,24036,4814,24072,4778,24107,4743,24141,4707,24172,4670,24201,4632,24232,4595,24266,4559,24300,4523,24333,4487,24363,4449,24393,4412,24424,4375,24455,4337,24484,4299,24514,4261,24543,4224,24571,4185,24598,4146,24625,4108,24654,4070,24682,4031,24707,3992,24732,3952,24759,3913,24786,3874,24811,3835,24836,3795,24862,3756,24884,3715,24905,3673,24926,3632,24950,3592,24972,3551,24993,3510,25014,3469,25035,3428,25054,3385,25071,3342,25089,3300,25110,3259,25130,3217,25148,3174,25164,3131,25177,3086,25187,3040,25196,2994,25207,2949,25220,2904,25236,2861,25250,2816,25259,2770,25264,2722,25271,2675,25279,2629,25285,2581,25287,2532,25287,2482,25287,2432,25287,2382,25285,2333,25280,2285,25272,2239,25264,2192,25257,2145,25247,2099,25234,2054,25220,2010,25208,1965,25196,1920,25180,1877,25160,1835,25137,1794,25113,1754,25090,1714,25065,1674,25036,1636,25006,1598,24977,1561,24946,1523,24912,1488,24877,1452,24842,1417,24806,1383,24768,1352,24730,1324,24691,1297,24652,1270,24614,1242,24575,1215,24535,1191,24494,1170,24452,1151,24409,1133,24367,1115,24325,1096,24283,1075,24243,1052,24201,1032,24157,1017,24112,1005,24067,993,24022,981,23978,967,23934,952,23891,937,23846,922,23800,913,23754,905,23708,895,23661,887,23615,878,23570,865,23525,853,23479,843,23431,838,23383,834,23336,828,23289,820,23241,815,23192,813,23142,813,23092,812,23042,812,22993,811,22944,807,22897,799,22850,792,22802,789,22752,788,22702,788,22652,788,22602,788,22552,788,22502,788,22452,788,22402,788,22353,788,22307,790],"c":[],"cand":[0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,68,72,76,80,84,88,92,96,100,104,108,112,116,120,124,128,132,136,140,144,148,152,156,160,164,168,172,176,180,184,188,192,196,200,204,208,212,216,220,224,228,232,236,240,244,248,252,256,260,264,266,268,272,276,278,280,282,284,286,290,294,298,302,306,310,314,318,322,326,330,334,338,342,346,350,354,358,362,366,370,374,378,382,386,390,394,398,402,406,410,414,418,422,426,430,434,438,442,446,450,454,458,462,466,470,474,478,482,486,490,494,498,502,506,510,514,518,522,526,530,534,538,542,546,550,554,558,562,566,570,574,578,582,586,590,594,598,602,606,610,614,618,622,624,626,628,632,636,640,644,648,652,656,660,664,668,672,676,680,684,688],"parent":-1,"fill":1,"hidden":"","z":1,"ell":{"cx":188.17,"cy":48.06,"rx":30.02,"ry":69.98,"rot":65.02,"circle":false,"x1":200.85,"y1":75.27,"x2":175.49,"y2":20.85,"rms":0.045,"mx":0.159},"lines":[],"j":[]},{"p":[5489,10821,5444,10829,5397,10835,5348,10838,5300,10842,5253,10850,5207,10859,5161,10868,5115,10878,5068,10886,5022,10895,4976,10904,4929,10912,4882,10920,4836,10930,4791,10941,4746,10953,4701,10967,4657,10981,4613,10994,4568,11007,4524,11021,4480,11037,4437,11054,4394,11070,4351,11087,4309,11105,4265,11121,4223,11140,4182,11161,4140,11182,4098,11201,4056,11220,4015,11240,3974,11263,3933,11285,3892,11306,3850,11327,3810,11349,3769,11373,3729,11396,3689,11419,3649,11445,3610,11471,3571,11498,3533,11525,3495,11554,3457,11584,3419,11612,3380,11639,3342,11668,3304,11698,3267,11729,3230,11760,3192,11790,3155,11821,3120,11856,3084,11891,3049,11926,3013,11962,2978,11997,2943,12032,2907,12068,2872,12103,2837,12138,2803,12174,2772,12211,2743,12249,2713,12287,2683,12325,2656,12363,2629,12402,2601,12441,2571,12478,2541,12516,2512,12554,2485,12593,2460,12632,2435,12672,2410,12712,2386,12752,2361,12791,2337,12831,2313,12872,2292,12913,2272,12954,2253,12996,2233,13038,2211,13079,2189,13120,2167,13161,2148,13203,2130,13246,2113,13289,2097,13332,2081,13375,2063,13418,2044,13460,2028,13503,2016,13548,2005,13594,1993,13639,1979,13683,1963,13726,1946,13770,1933,13814,1923,13860,1915,13906,1908,13954,1900,14000,1891,14046,1881,14092,1871,14138,1863,14185,1855,14232,1846,14278,1840,14325,1837,14374,1833,14423,1826,14470,1819,14517,1814,14565,1813,14614,1813,14664,1812,14714,1812,14764,1812,14814,1812,14864,1812,14914,1813,14964,1813,15014,1814,15063,1819,15111,1827,15158,1834,15205,1837,15254,1840,15303,1846,15350,1855,15397,1863,15443,1872,15489,1882,15535,1891,15581,1900,15628,1909,15674,1915,15721,1923,15768,1933,15814,1945,15859,1959,15903,1974,15947,1989,15991,2003,16035,2015,16080,2029,16125,2045,16168,2064,16210,2082,16253,2098,16296,2114,16339,2132,16382,2150,16424,2169,16466,2190,16508,2212,16549,2234,16589,2255,16631,2274,16673,2293,16715,2314,16756,2338,16797,2362,16836,2387,16876,2411,16916,2436,16956,2461,16996,2487,17035,2513,17074,2542,17112,2573,17149,2603,17187,2631,17225,2658,17264,2686,17302,2715,17340,2745,17378,2774,17416,2805,17453,2839,17489,2874,17524,2910,17560,2945,17595,2980,17630,3016,17666,3051,17701,3086,17736,3122,17772,3158,17806,3195,17837,3232,17867,3270,17898,3306,17930,3343,17961,3382,17989,3421,18016,3459,18043,3497,18072,3535,18102,3574,18129,3613,18155,3653,18179,3693,18203,3732,18230,3771,18258,3811,18281,3852,18302,3894,18321,3936,18341,3977,18363,4018,18385,4059,18406,4101,18426,4143,18444,4185,18464,4228,18482,4270,18499,4313,18517,4355,18537,4397,18555,4441,18570,4486,18583,4530,18597,4573,18614,4615,18634,4658,18650,4703,18663,4748,18674,4794,18684,4840,18693,4886,18703,4932,18712,4979,18721,5024,18733,5068,18746,5114,18756,5161,18762,5209,18769,5256,18776,5303,18783,5351,18786,5401,18788,5450,18790,5498,18796,5544,18804,5592,18810,5641,18812,5691,18812,5741,18812,5791,18812,5841,18812,5891,18812,5941,18812,5990,18812,6039,18809,6087,18803,6134,18795,6181,18790,6230,18788,6280,18786,6328,18782,6375,18775,6422,18768,6470,18762,6517,18754,6562,18744,6607,18732,6653,18720,6698,18711,6745,18701,6791,18692,6837,18682,6882,18671,6926,18657,6970,18643,7014,18628,7058,18612,7101,18597,7147,18586,7192,18574,7235,18558,7277,18537,7318,18516,7360,18497,7403,18480,7445,18462,7487,18441,7529,18422,7571,18403,7613,18383,7654,18362,7695,18339,7736,18317,7777,18296,7818,18274,7858,18250,7898,18227,7938,18203,7978,18178,8016,18150,8054,18121,8092,18092,8131,18065,8170,18039,8209,18012,8248,17984,8286,17956,8323,17925,8360,17894,8398,17864,8435,17834,8472,17801,8508,17767,8543,17732,8578,17697,8614,17661,8649,17626,8685,17590,8720,17555,8755,17520,8790,17484,8824,17448,8855,17411,8885,17373,8914,17336,8944,17298,8973,17260,9003,17222,9032,17184,9059,17146,9085,17107,9112,17068,9140,17029,9166,16990,9192,16951,9216,16911,9240,16871,9264,16830,9287,16790,9309,16749,9332,16709,9354,16668,9374,16626,9393,16584,9415,16543,9437,16502,9458,16461,9477,16419,9494,16376,9512,16333,9532,16291,9550,16249,9567,16206,9581,16162,9593,16117,9606,16072,9621,16029,9638,15985,9653,15942,9667,15897,9679,15852,9687,15806,9695,15759,9705,15713,9716,15668,9728,15623,9741,15578,9753,15533,9760,15486,9765,15438,9771,15390,9779,15344,9785,15296,9787,15247,9789,15198,9792,15149,9799,15102,9807,15055,9811,15007,9812,14958,9812,14908,9812,14858,9812,14808,9812,14758,9812,14708,9812,14658,9810,14609,9805,14561,9797,14514,9791,14467,9788,14418,9787,14368,9785,14319,9779,14272,9771,14225,9764,14178,9759,14130,9750,14083,9738,14039,9724,13994,9713,13949,9702,13903,9693,13857,9686,13810,9677,13764,9665,13719,9650,13675,9634,13632,9617,13589,9602,13545,9590,13500,9578,13455,9563,13411,9545,13369,9526,13326,9508,13284,9490,13241,9472,13199,9454,13156,9434,13114,9412,13073,9390,13033,9369,12991,9350,12949,9330,12907,9310,12866,9287,12825,9263,12785,9238,12745,9212,12706,9187,12667,9161,12627,9134,12589,9107,12550,9080,12511,9053,12472,9027,12433,9000,12394,8972,12356,8941,12319,8909,12282,8878,12245,8849,12207,8817,12170,8784,12134,8748,12098,8713,12063,8678,12028,8642,11992,8607,11957,8572,11922,8536,11886,8501,11851,8465,11817,8428,11786,8390,11757,8353,11726,8316,11695,8278,11665,8239,11638,8200,11611,8162,11582,8125,11551,8088,11521,8049,11493,8010,11467,7971,11441,7931,11416,7891,11392,7851,11368,7811,11344,7770,11322,7728,11303,7686,11283,7645,11261,7605,11239,7564,11217,7522,11197,7479,11179,7438,11159,7396,11138,7354,11120,7311,11103,7268,11086,7225,11068,7182,11052,7139,11036,7095,11020,7051,11006,7006,10993,6962,10979,6918,10965,6874,10951,6829,10939,6783,10928,6737,10918,6691,10908,6645,10899,6599,10891,6551,10884,6505,10876,6459,10867,6413,10857,6366,10848,6319,10841,6270,10838,6221,10836,6173,10832,6126,10825,6079,10818,6030,10814,5981,10813,5931,10813,5881,10812,5831,10812,5781,10812,5731,10812,5681,10812,5631,10813,5582,10813,5534,10815],"c":[],"cand":[0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,68,72,76,80,84,88,92,96,100,104,108,112,116,120,124,128,132,136,140,144,148,152,156,160,164,168,172,176,180,184,188,192,196,200,204,208,212,216,220,224,228,232,236,240,244,248,252,256,260,264,268,272,276,280,284,288,292,296,300,304,308,312,316,320,324,328,332,336,340,344,348,352,356,360,364,368,372,376,380,384,388,392,396,400,404,408,412,416,420,424,428,432,436,440,444,448,452,456,460,464,468,472,476,480,484,488,492,496,500,504,508,512,516,520,524,528],"parent":-1,"fill":2,"hidden":"","z":2,"ell":{"cx":58.12,"cy":148.12,"rx":40.0,"ry":40.0,"rot":0.0,"circle":true,"x1":98.12,"y1":148.12,"x2":18.12,"y2":148.12,"rms":0.029,"mx":0.078},"lines":[],"j":[]},{"p":[15005,10821,14967,10830,14924,10841,14879,10852,14835,10867,14792,10884,14748,10899,14703,10911,14659,10924,14616,10942,14575,10964,14535,10988,14495,11013,14456,11038,14417,11064,14378,11091,14340,11119,14302,11150,14266,11184,14231,11219,14196,11255,14162,11291,14131,11328,14102,11366,14072,11403,14044,11442,14021,11482,14000,11523,13978,11564,13954,11604,13934,11646,13918,11690,13905,11734,13891,11778,13875,11822,13859,11865,13845,11909,13834,11955,13825,12001,13818,12048,13814,12096,13813,12146,13813,12196,13812,12246,13812,12296,13812,12346,13812,12396,13812,12446,13812,12496,13812,12546,13812,12596,13812,12646,13812,12696,13812,12746,13812,12796,13812,12846,13812,12896,13812,12946,13812,12996,13812,13046,13812,13096,13812,13146,13812,13196,13812,13246,13812,13296,13812,13346,13812,13396,13812,13446,13812,13496,13812,13546,13812,13596,13812,13646,13812,13696,13812,13746,13812,13796,13812,13846,13812,13896,13812,13946,13812,13996,13812,14046,13812,14096,13812,14146,13812,14196,13812,14246,13812,14296,13812,14346,13812,14396,13812,14446,13812,14496,13812,14546,13812,14596,13812,14646,13812,14696,13812,14746,13812,14796,13812,14846,13812,14896,13812,14946,13812,14996,13812,15046,13812,15096,13812,15146,13812,15196,13812,15246,13812,15296,13812,15346,13812,15396,13812,15446,13812,15496,13812,15546,13812,15596,13812,15646,13812,15696,13812,15746,13812,15796,13812,15846,13812,15896,13812,15946,13812,15996,13812,16046,13812,16096,13812,16146,13812,16196,13812,16246,13812,16296,13812,16346,13812,16396,13812,16446,13812,16496,13812,16546,13812,16596,13812,16646,13812,16696,13812,16746,13812,16796,13812,16846,13812,16896,13812,16946,13812,16996,13812,17046,13812,17096,13812,17146,13812,17196,13812,17246,13812,17296,13812,17346,13812,17396,13813,17446,13813,17496,13815,17545,13821,17592,13829,17639,13837,17685,13847,17732,13859,17776,13874,17820,13890,17864,13906,17907,13921,17951,13939,17993,13962,18034,13986,18074,14009,18114,14031,18155,14055,18195,14082,18234,14111,18272,14141,18310,14173,18346,14207,18382,14243,18417,14279,18451,14316,18482,14354,18511,14392,18541,14430,18569,14469,18594,14510,18618,14550,18642,14590,18664,14632,18684,14676,18700,14719,18717,14762,18734,14805,18751,14848,18766,14893,18778,14940,18785,14988,18790,15036,18796,15082,18804,15130,18810,15179,18812,15229,18812,15279,18812,15329,18812,15379,18812,15429,18812,15479,18812,15529,18812,15579,18812,15629,18812,15679,18812,15729,18812,15779,18812,15829,18812,15879,18812,15929,18812,15979,18812,16029,18812,16079,18812,16129,18812,16179,18812,16229,18812,16279,18812,16329,18812,16379,18812,16429,18812,16479,18812,16529,18812,16579,18812,16629,18812,16679,18812,16729,18812,16779,18812,16829,18812,16879,18812,16929,18812,16979,18812,17029,18812,17079,18812,17129,18812,17179,18812,17229,18812,17279,18812,17329,18812,17379,18812,17429,18812,17479,18812,17529,18812,17579,18812,17629,18812,17679,18812,17729,18812,17779,18812,17829,18812,17879,18812,17929,18812,17979,18812,18029,18812,18079,18812,18129,18812,18179,18812,18229,18812,18279,18812,18329,18812,18379,18812,18429,18812,18479,18812,18529,18812,18579,18812,18629,18812,18679,18812,18729,18812,18779,18812,18829,18812,18879,18812,18929,18812,18979,18812,19029,18812,19079,18812,19129,18812,19179,18812,19229,18812,19279,18812,19329,18812,19379,18812,19429,18812,19479,18812,19529,18812,19579,18812,19629,18812,19679,18812,19729,18812,19779,18812,19829,18812,19879,18812,19929,18812,19979,18812,20029,18812,20079,18812,20129,18812,20179,18812,20229,18812,20279,18812,20329,18812,20379,18812,20429,18812,20479,18812,20529,18812,20579,18812,20629,18812,20679,18812,20729,18812,20779,18812,20829,18812,20879,18812,20929,18812,20979,18812,21029,18812,21079,18812,21129,18812,21179,18812,21229,18812,21279,18812,21329,18812,21379,18812,21429,18812,21479,18812,21529,18812,21579,18812,21629,18812,21679,18812,21729,18812,21779,18812,21829,18812,21879,18812,21929,18812,21979,18812,22029,18812,22079,18812,22129,18812,22179,18812,22229,18812,22279,18812,22329,18812,22379,18812,22429,18812,22479,18812,22529,18812,22579,18812,22629,18812,22679,18812,22729,18812,22779,18812,22829,18812,22879,18812,22929,18812,22979,18812,23029,18812,23079,18812,23129,18812,23179,18812,23229,18812,23279,18812,23329,18812,23379,18812,23429,18812,23478,18811,23527,18807,23574,18800,23621,18793,23668,18787,23715,18780,23761,18769,23805,18755,23848,18738,23891,18721,23935,18706,23978,18690,24021,18673,24063,18653,24103,18629,24143,18606,24183,18581,24221,18552,24258,18520,24296,18490,24333,18460,24370,18428,24405,18394,24439,18358,24471,18321,24500,18283,24530,18246,24560,18208,24587,18169,24612,18130,24637,18090,24660,18049,24679,18007,24695,17964,24711,17921,24730,17879,24749,17836,24764,17792,24775,17747,24783,17700,24789,17653,24796,17606,24804,17559,24810,17512,24812,17463,24812,17413,24812,17363,24812,17313,24812,17263,24812,17213,24812,17163,24812,17113,24812,17063,24812,17013,24812,16963,24812,16913,24812,16863,24812,16813,24812,16763,24812,16713,24812,16663,24812,16613,24812,16563,24812,16513,24812,16463,24812,16413,24812,16363,24812,16313,24812,16263,24812,16213,24812,16163,24812,16113,24812,16063,24812,16013,24812,15963,24812,15913,24812,15863,24812,15813,24812,15763,24812,15713,24812,15663,24812,15613,24812,15563,24812,15513,24812,15463,24812,15413,24812,15363,24812,15313,24812,15263,24812,15213,24812,15163,24812,15113,24812,15063,24812,15013,24812,14963,24812,14913,24812,14863,24812,14813,24812,14763,24812,14713,24812,14663,24812,14613,24812,14563,24812,14513,24812,14463,24812,14413,24812,14363,24812,14313,24812,14263,24812,14213,24812,14163,24812,14113,24812,14063,24812,14013,24812,13963,24812,13913,24812,13863,24812,13813,24812,13763,24812,13713,24812,13663,24812,13613,24812,13563,24812,13513,24812,13463,24812,13413,24812,13363,24812,13313,24812,13263,24812,13213,24812,13163,24812,13113,24812,13063,24812,13013,24812,12963,24812,12913,24812,12863,24812,12813,24812,12763,24812,12713,24812,12663,24812,12613,24812,12563,24812,12513,24812,12463,24812,12413,24812,12363,24812,12313,24812,12263,24812,12213,24812,12163,24810,12114,24804,12066,24796,12020,24789,11973,24783,11925,24773,11879,24760,11835,24743,11791,24726,11748,24710,11705,24695,11661,24679,11618,24660,11576,24637,11536,24612,11496,24587,11456,24560,11417,24530,11380,24500,11342,24471,11304,24440,11267,24406,11231,24371,11196,24335,11162,24298,11131,24260,11102,24222,11072,24183,11044,24144,11019,24104,10996,24063,10972,24022,10950,23980,10932,23936,10918,23892,10904,23848,10887,23805,10870,23761,10856,23716,10844,23670,10834,23624,10825,23577,10818,23529,10814,23479,10813,23429,10813,23379,10812,23329,10812,23279,10812,23229,10812,23179,10812,23129,10812,23079,10812,23029,10812,22979,10812,22929,10812,22879,10812,22829,10812,22779,10812,22729,10812,22679,10812,22629,10812,22579,10812,22529,10812,22479,10812,22429,10812,22379,10812,22329,10812,22279,10812,22229,10812,22179,10812,22129,10812,22079,10812,22029,10812,21979,10812,21929,10812,21879,10812,21829,10812,21779,10812,21729,10812,21679,10812,21629,10812,21579,10812,21529,10812,21479,10812,21429,10812,21379,10812,21329,10812,21279,10812,21229,10812,21179,10812,21129,10812,21079,10812,21029,10812,20979,10812,20929,10812,20879,10812,20829,10812,20779,10812,20729,10812,20679,10812,20629,10812,20579,10812,20529,10812,20479,10812,20429,10812,20379,10812,20329,10812,20279,10812,20229,10812,20179,10812,20129,10812,20079,10812,20029,10812,19979,10812,19929,10812,19879,10812,19829,10812,19779,10812,19729,10812,19679,10812,19629,10812,19579,10812,19529,10812,19479,10812,19429,10812,19379,10812,19329,10812,19279,10812,19229,10812,19179,10812,19129,10812,19079,10812,19029,10812,18979,10812,18929,10812,18879,10812,18829,10812,18779,10812,18729,10812,18679,10812,18629,10812,18579,10812,18529,10812,18479,10812,18429,10812,18379,10812,18329,10812,18279,10812,18229,10812,18179,10812,18129,10812,18079,10812,18029,10812,17979,10812,17929,10812,17879,10812,17829,10812,17779,10812,17729,10812,17679,10812,17629,10812,17579,10812,17529,10812,17479,10812,17429,10812,17379,10812,17329,10812,17279,10812,17229,10812,17179,10812,17129,10812,17079,10812,17029,10812,16979,10812,16929,10812,16879,10812,16829,10812,16779,10812,16729,10812,16679,10812,16629,10812,16579,10812,16529,10812,16479,10812,16429,10812,16379,10812,16329,10812,16279,10812,16229,10812,16179,10812,16129,10812,16079,10812,16029,10812,15979,10812,15929,10812,15879,10812,15829,10812,15779,10812,15729,10812,15679,10812,15629,10812,15579,10812,15529,10812,15479,10812,15429,10812,15379,10812,15329,10812,15279,10812,15229,10812,15179,10812,15130,10813,15083,10813,15041,10815],"c":[],"cand":[0,2,6,10,12,14,18,22,24,28,32,36,38,40,42,46,50,54,58,62,66,70,74,78,82,86,90,94,98,102,106,110,114,118,122,126,130,134,138,142,146,150,152,154,156,160,164,168,170,174,178,182,186,188,190,192,196,200,204,208,212,216,220,224,228,232,236,240,244,248,252,256,260,264,268,272,276,280,284,288,292,296,300,304,308,312,316,320,324,328,332,336,340,344,348,352,356,360,364,368,372,374,376,380,384,388,392,396,398,400,402,406,410,414,418,422,426,430,434,438,442,446,450,454,458,462,466,470,474,478,482,486,490,494,498,502,506,510,514,518,522,524,526,530,534,538,540,542,546,549,552,556,560,564,568,572,576,580,584,588,592,596,600,604,608,612,616,620,624,628,632,636,640,644,648,652,656,660,664,668,672,676,680,684,688,692,696,700,704,708,712,716,720],"parent":-1,"fill":0,"hidden":"","z":0,"ell":null,"lines":[[38,150,-0.0,1.0],[190,360,1.0,-0.0],[400,510,0.0,-1.0],[549,0,-1.0,-0.0]],"j":[{"m":19,"x":13812,"y":10812,"u":[-1.0,-0.0],"v":[-0.0,1.0],"r":14.08,"s":0,"c":-1,"la":3,"lb":0,"ka":28,"kb":28,"sa":[15429,10812,15479,10812,15529,10812,15579,10812,15629,10812,15679,10812,15729,10812,15779,10812,15829,10812],"da":[-1.0,-0.0,-1.0,-0.0,-1.0,-0.0,-1.0,-0.0,-1.0,-0.0,-1.0,-0.0,-1.0,-0.0,-1.0,-0.0,-1.0,-0.0],"sb":[13812,12446,13812,12496,13812,12546,13812,12596,13812,12646,13812,12696,13812,12746,13812,12796,13812,12846],"db":[-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0],"zp":[15371,10812,15314,10812,15256,10812,15198,10812,15140,10812,15083,10812,15025,10812,14967,10812,14909,10812,14852,10812,14794,10812,14736,10812,14678,10812,14621,10812,14563,10812,14505,10812,14447,10812,14390,10812,14332,10812,14274,10812,14216,10812,14159,10812,14101,10812,14043,10812,13985,10812,13928,10812,13870,10812,13812,10812,13812,10870,13812,10929,13812,10987,13812,11045,13812,11104,13812,11162,13812,11221,13812,11279,13812,11337,13812,11396,13812,11454,13812,11512,13812,11571,13812,11629,13812,11687,13812,11746,13812,11804,13812,11862,13812,11921,13812,11979,13812,12038,13812,12096,13812,12154,13812,12213,13812,12271,13812,12329,13812,12388],"one":1},{"m":169,"x":13812,"y":18812,"u":[-0.0,1.0],"v":[1.0,-0.0],"r":14.08,"s":0,"c":-1,"la":0,"lb":1,"ka":28,"kb":28,"sa":[13812,17146,13812,17096,13812,17046,13812,16996,13812,16946,13812,16896,13812,16846,13812,16796,13812,16746],"da":[-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0],"sb":[15429,18812,15479,18812,15529,18812,15579,18812,15629,18812,15679,18812,15729,18812,15779,18812,15829,18812],"db":[1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0,1.0,-0.0],"zp":[13812,17206,13812,17265,13812,17324,13812,17384,13812,17444,13812,17503,13812,17562,13812,17622,13812,17682,13812,17741,13812,17800,13812,17860,13812,17920,13812,17979,13812,18038,13812,18098,13812,18158,13812,18217,13812,18276,13812,18336,13812,18396,13812,18455,13812,18514,13812,18574,13812,18633,13812,18693,13812,18752,13812,18812,13870,18812,13928,18812,13985,18812,14043,18812,14101,18812,14159,18812,14216,18812,14274,18812,14332,18812,14390,18812,14447,18812,14505,18812,14563,18812,14621,18812,14678,18812,14736,18812,14794,18812,14852,18812,14909,18812,14967,18812,15025,18812,15083,18812,15140,18812,15198,18812,15256,18812,15314,18812,15371,18812],"one":0},{"m":380,"x":24812,"y":18812,"u":[1.0,0.0],"v":[0.0,-1.0],"r":14.06,"s":0,"c":-1,"la":1,"lb":2,"ka":28,"kb":28,"sa":[23179,18812,23129,18812,23079,18812,23029,18812,22979,18812,22929,18812,22879,18812,22829,18812,22779,18812],"da":[1.0,0.0,1.0,0.0,1.0,0.0,1.0,0.0,1.0,0.0,1.0,0.0,1.0,0.0,1.0,0.0,1.0,0.0],"sb":[24812,17163,24812,17113,24812,17063,24812,17013,24812,16963,24812,16913,24812,16863,24812,16813,24812,16763],"db":[0.0,-1.0,0.0,-1.0,0.0,-1.0,0.0,-1.0,0.0,-1.0,0.0,-1.0,0.0,-1.0,0.0,-1.0,0.0,-1.0],"zp":[23237,18812,23296,18812,23354,18812,23412,18812,23471,18812,23529,18812,23587,18812,23646,18812,23704,18812,23762,18812,23821,18812,23879,18812,23937,18812,23996,18812,24054,18812,24112,18812,24170,18812,24229,18812,24287,18812,24345,18812,24404,18812,24462,18812,24520,18812,24579,18812,24637,18812,24695,18812,24754,18812,24812,18812,24812,18753,24812,18694,24812,18635,24812,18576,24812,18518,24812,18459,24812,18400,24812,18341,24812,18282,24812,18223,24812,18164,24812,18105,24812,18046,24812,17988,24812,17929,24812,17870,24812,17811,24812,17752,24812,17693,24812,17634,24812,17575,24812,17516,24812,17457,24812,17399,24812,17340,24812,17281,24812,17222],"one":1},{"m":530,"x":24812,"y":10812,"u":[0.0,-1.0],"v":[-1.0,-0.0],"r":14.06,"s":0,"c":-1,"la":2,"lb":3,"ka":28,"kb":28,"sa":[24812,12463,24812,12513,24812,12563,24812,12613,24812,12663,24812,12713,24812,12763,24812,12813,24812,12863],"da":[0.0,-1.0,0.0,-1.0,0.0,-1.0,0.0,-1.0,0.0,-1.0,0.0,-1.0,0.0,-1.0,0.0,-1.0,0.0,-1.0],"sb":[23179,10812,23129,10812,23079,10812,23029,10812,22979,10812,22929,10812,22879,10812,22829,10812,22779,10812],"db":[-1.0,-0.0,-1.0,-0.0,-1.0,-0.0,-1.0,-0.0,-1.0,-0.0,-1.0,-0.0,-1.0,-0.0,-1.0,-0.0,-1.0,-0.0],"zp":[24812,12404,24812,12345,24812,12286,24812,12227,24812,12168,24812,12109,24812,12050,24812,11991,24812,11932,24812,11873,24812,11814,24812,11755,24812,11696,24812,11638,24812,11579,24812,11520,24812,11461,24812,11402,24812,11343,24812,11284,24812,11225,24812,11166,24812,11107,24812,11048,24812,10989,24812,10930,24812,10871,24812,10812,24754,10812,24695,10812,24637,10812,24579,10812,24520,10812,24462,10812,24404,10812,24345,10812,24287,10812,24229,10812,24170,10812,24112,10812,24054,10812,23996,10812,23937,10812,23879,10812,23821,10812,23762,10812,23704,10812,23646,10812,23587,10812,23529,10812,23471,10812,23412,10812,23354,10812,23296,10812,23237,10812],"one":1}]},{"p":[5563,12804,5607,12796,5653,12790,5702,12788,5752,12788,5802,12787,5852,12788,5902,12788,5952,12789,6000,12792,6047,12799,6094,12807,6141,12813,6188,12821,6233,12833,6277,12848,6322,12860,6367,12872,6413,12883,6458,12895,6502,12909,6545,12925,6588,12943,6629,12964,6670,12986,6711,13008,6752,13029,6793,13051,6833,13075,6873,13099,6913,13123,6951,13152,6989,13181,7028,13209,7066,13237,7104,13265,7142,13296,7178,13329,7214,13364,7249,13399,7284,13434,7319,13470,7354,13506,7385,13542,7414,13581,7440,13620,7466,13659,7491,13698,7516,13738,7541,13778,7568,13817,7593,13856,7616,13897,7636,13939,7655,13981,7673,14023,7692,14066,7709,14108,7724,14152,7736,14197,7749,14242,7764,14285,7780,14329,7793,14373,7804,14419,7810,14466,7813,14515,7815,14564,7822,14612,7830,14658,7835,14706,7837,14755,7837,14805,7837,14855,7836,14904,7832,14953,7825,15000,7818,15047,7814,15095,7810,15144,7804,15191,7795,15237,7783,15283,7770,15327,7754,15371,7738,15414,7724,15458,7711,15503,7698,15547,7681,15590,7660,15632,7638,15672,7616,15713,7594,15754,7572,15795,7548,15835,7525,15875,7501,15916,7475,15955,7448,15994,7419,16032,7390,16070,7361,16108,7329,16144,7295,16180,7259,16216,7224,16251,7189,16286,7153,16321,7117,16354,7079,16384,7040,16411,7001,16438,6963,16466,6924,16493,6886,16520,6846,16545,6806,16568,6765,16590,6724,16613,6683,16635,6642,16656,6600,16675,6557,16692,6513,16707,6468,16720,6424,16734,6380,16749,6337,16765,6293,16780,6249,16793,6203,16804,6156,16810,6107,16813,6058,16816,6011,16822,5964,16830,5916,16835,5867,16837,5817,16837,5767,16837,5718,16836,5669,16832,5622,16824,5575,16817,5527,16813,5478,16810,5431,16804,5385,16793,5341,16780,5296,16766,5252,16753,5207,16740,5162,16728,5118,16714,5075,16698,5032,16680,4991,16660,4950,16637,4909,16615,4868,16593,4828,16570,4788,16546,4747,16522,4707,16499,4668,16473,4629,16446,4591,16418,4553,16389,4515,16359,4479,16327,4443,16292,4407,16257,4372,16222,4337,16187,4302,16151,4269,16114,4240,16077,4213,16038,4186,15999,4158,15961,4131,15922,4107,15882,4083,15842,4059,15802,4035,15762,4012,15721,3989,15681,3968,15639,3948,15597,3930,15555,3912,15513,3897,15469,3885,15424,3875,15378,3865,15332,3852,15287,3837,15244,3823,15199,3814,15153,3809,15105,3802,15058,3794,15011,3789,14963,3788,14914,3788,14864,3788,14814,3788,14764,3788,14714,3789,14665,3794,14617,3801,14570,3808,14523,3814,14475,3823,14429,3836,14384,3851,14340,3864,14296,3874,14250,3884,14204,3896,14159,3910,14115,3928,14072,3946,14030,3966,13988,3988,13947,4011,13907,4034,13866,4057,13826,4081,13786,4105,13745,4129,13706,4156,13667,4185,13629,4212,13590,4239,13551,4268,13513,4300,13476,4335,13441,4370,13405,4405,13370,4441,13335,4476,13300,4513,13268,4551,13239,4590,13212,4628,13185,4667,13157,4705,13129,4745,13105,4786,13081,4826,13057,4866,13034,4906,13011,4947,12988,4988,12966,5030,12947,5072,12929,5116,12912,5160,12898,5205,12886,5250,12875,5296,12864,5340,12851,5384,12836,5428,12823,5474,12815,5519,12810],"c":[],"cand":[0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,68,72,76,80,84,88,92,96,100,104,108,112,116,120,124,128,132,136,140,144,148,152,156,160,164,168,172,176,180,184,188,192,196,200,204,208,212,216,220,224,228,232,236,240,244,248,252,256,260,264],"parent":2,"fill":-1,"hidden":"","z":2,"ell":{"cx":58.13,"cy":148.12,"rx":20.2,"ry":20.2,"rot":0.0,"circle":true,"x1":78.33,"y1":148.12,"x2":37.93,"y2":148.12,"rms":0.046,"mx":0.096},"lines":[],"j":[]}]};
+const $ = id => document.getElementById(id);
+const appEl = document.querySelector('.app');
+const css = n => getComputedStyle(appEl).getPropertyValue(n).trim();
+const STEP = D.step, KT = Math.max(2, Math.floor(1.5 / STEP));
+const NOISE = D.noise;   // the source's own edge noise: RMS edge error (px) once every shape is fitted finely
+const SETTLE = 2.5, NEAR = 1.15;   // best fit = fewest points whose largest miss is under SETTLE x NOISE, or within NEAR of the lowest the shape reaches
+const LINE_TOL = 0.3;      // a piece may be a straight line if the outline stays within this of it, px
+const KLIM = 300;          // most points considered for one shape
+const PRUNE = 40;          // a single piece further off than PRUNE x NOISE is never used
+const POLISH = [1, -1, 2, -2];   // sample steps tried when nudging a point off the candidate grid
+
+// ================= fitting (mirrors core.py) =================
+let QX = new Float64Array(16), QY = new Float64Array(16), U = new Float64Array(16);
+function ensure(m) { if (QX.length < m) { QX = new Float64Array(m * 2); QY = new Float64Array(m * 2); U = new Float64Array(m * 2); } }
+function bezAt(c, u) { const mu = 1 - u, a = mu * mu * mu, b = 3 * mu * mu * u, d = 3 * mu * u * u, e = u * u * u;
+  return [a * c[0] + b * c[2] + d * c[4] + e * c[6], a * c[1] + b * c[3] + d * c[5] + e * c[7]]; }
+function gen(m, t1x, t1y, t2x, t2y) {
+  const p0x = QX[0], p0y = QY[0], p3x = QX[m - 1], p3y = QY[m - 1];
+  let c00 = 0, c01 = 0, c11 = 0, x0 = 0, x1 = 0;
+  for (let k = 0; k < m; k++) {
+    const u = U[k], mu = 1 - u, b1 = 3 * mu * mu * u, b2 = 3 * mu * u * u;
+    const a1x = t1x * b1, a1y = t1y * b1, a2x = t2x * b2, a2y = t2y * b2;
+    c00 += a1x * a1x + a1y * a1y; c01 += a1x * a2x + a1y * a2y; c11 += a2x * a2x + a2y * a2y;
+    const w0 = mu * mu * mu + b1, w1 = b2 + u * u * u;
+    const tx = QX[k] - (w0 * p0x + w1 * p3x), ty = QY[k] - (w0 * p0y + w1 * p3y);
+    x0 += a1x * tx + a1y * ty; x1 += a2x * tx + a2y * ty;
+  }
+  const det = c00 * c11 - c01 * c01, seg = Math.hypot(p3x - p0x, p3y - p0y);
+  let al1, al2;
+  if (Math.abs(det) > 1e-12) { al1 = (x0 * c11 - x1 * c01) / det; al2 = (c00 * x1 - c01 * x0) / det; } else al1 = al2 = seg / 3;
+  if (al1 < 1e-6 * seg || al2 < 1e-6 * seg || al1 > 2 * seg || al2 > 2 * seg) al1 = al2 = seg / 3;
+  return [p0x, p0y, p0x + t1x * al1, p0y + t1y * al1, p3x + t2x * al2, p3y + t2y * al2, p3x, p3y];
+}
+function reparam(c, m) {
+  for (let k = 0; k < m; k++) {
+    const u = U[k], mu = 1 - u;
+    const [bx, by] = bezAt(c, u);
+    const d1x = 3 * mu * mu * (c[2] - c[0]) + 6 * mu * u * (c[4] - c[2]) + 3 * u * u * (c[6] - c[4]);
+    const d1y = 3 * mu * mu * (c[3] - c[1]) + 6 * mu * u * (c[5] - c[3]) + 3 * u * u * (c[7] - c[5]);
+    const d2x = 6 * mu * (c[4] - 2 * c[2] + c[0]) + 6 * u * (c[6] - 2 * c[4] + c[2]);
+    const d2y = 6 * mu * (c[5] - 2 * c[3] + c[1]) + 6 * u * (c[7] - 2 * c[5] + c[3]);
+    const dx = bx - QX[k], dy = by - QY[k];
+    const num = dx * d1x + dy * d1y, den = d1x * d1x + d1y * d1y + dx * d2x + dy * d2y;
+    const nu = Math.abs(den) > 1e-12 ? u - num / den : u;
+    U[k] = nu < 0 ? 0 : nu > 1 ? 1 : nu;
+  }
+}
+// one cubic with fixed end tangents: E = squared edge shift summed along the outline, px = largest shift
+function fitQ(m, t1x, t1y, t2x, t2y) {
+  if (m < 3) { const d = Math.hypot(QX[m - 1] - QX[0], QY[m - 1] - QY[0]) / 3;
+    return { c: [QX[0], QY[0], QX[0] + t1x * d, QY[0] + t1y * d, QX[m - 1] + t2x * d, QY[m - 1] + t2y * d, QX[m - 1], QY[m - 1]], E: 0, px: 0 }; }
+  U[0] = 0; for (let k = 1; k < m; k++) U[k] = U[k - 1] + Math.hypot(QX[k] - QX[k - 1], QY[k] - QY[k - 1]);
+  const tot = U[m - 1] || 1; for (let k = 0; k < m; k++) U[k] /= tot;
+  let c = gen(m, t1x, t1y, t2x, t2y);
+  for (let it = 0; it < 6; it++) { reparam(c, m); c = gen(m, t1x, t1y, t2x, t2y); }
+  let sq = 0, px = 0;
+  for (let k = 0; k < m; k++) { const [bx, by] = bezAt(c, U[k]); const e2 = (bx - QX[k]) ** 2 + (by - QY[k]) ** 2; sq += e2; if (e2 > px) px = e2; }
+  px = Math.sqrt(px);
+  // and back: a curve that loops away between outline samples is penalised too
+  const step = Math.max(1, Math.floor(m / 400)), slack = step > 1 ? step * STEP : 0;
+  let bsq = 0, L = 0, px0 = bezAt(c, 0);
+  for (let s = 0; s < 48; s++) {
+    const pt = bezAt(c, s / 47); if (s) L += Math.hypot(pt[0] - px0[0], pt[1] - px0[1]); px0 = pt;
+    let best = Infinity; for (let k = 0; k < m; k += step) { const d = (pt[0] - QX[k]) ** 2 + (pt[1] - QY[k]) ** 2; if (d < best) best = d; }
+    const e = Math.max(Math.sqrt(best) - slack, 0); bsq += e * e; if (e > px) px = e;
+  }
+  return { c, E: sq * STEP + bsq * L / 48, px };
+}
+
+class Shape {
+  constructor(i, raw) {
+    this.i = i; const n = this.n = raw.p.length / 2;
+    this.x = new Float64Array(n); this.y = new Float64Array(n);
+    for (let k = 0; k < n; k++) { this.x[k] = raw.p[2 * k] / 100; this.y[k] = raw.p[2 * k + 1] / 100; }
+    this.x0 = Float64Array.from(this.x); this.y0 = Float64Array.from(this.y);   // as traced; prep() puts sharp corners back on their sides in x, y
+    this.corners0 = raw.c; this.junc = raw.j || []; this.cst = this.junc.map(j => !!j.s);   // how each corner is drawn: true = sharp. Starts as measured
+    this.corners = new Set(raw.c); this.pins = new Set(); this.k = 0; this.off = 0;   // off: points added to (or taken from) the best fit by the user
+    this.perimeter = n * STEP;
+    this.parent = raw.parent; this.fill = null; this.kids = []; this.depth = 0;
+    this.z = raw.z || 0; this.ell = raw.ell || null; this.useEll = !!this.ell; this.lines = raw.lines || []; this.cand = raw.cand || []; this.built = false; this.auto = raw.hidden || ''; this.hidden = !!this.auto; this.why = this.auto;
+    let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity, area = 0;
+    for (let k = 0; k < n; k++) { const x = this.x[k], y = this.y[k]; minx = Math.min(minx, x); miny = Math.min(miny, y); maxx = Math.max(maxx, x); maxy = Math.max(maxy, y);
+      const j = (k + 1) % n; area += x * this.y[j] - this.x[j] * y; }
+    this.bbox = [minx, miny, maxx, maxy]; this.area = Math.abs(area) / 2;
+    this.dense = new Path2D(); this.dense.moveTo(this.x[0], this.y[0]); for (let k = 1; k < n; k++) this.dense.lineTo(this.x[k], this.y[k]); this.dense.closePath();
+  }
+  unit(dx, dy) { const l = Math.hypot(dx, dy); return l > 1e-12 ? [dx / l, dy / l] : [dx, dy]; }
+  load(a, b) { const n = this.n, L = ((b - a + n) % n) || n, m = L + 1; ensure(m);
+    for (let k = 0; k < m; k++) { const j = (a + k) % n; QX[k] = this.x[j]; QY[k] = this.y[j]; }
+    const A = this.model.get(a), B = this.model.get(b); if (A) { QX[0] = A[0]; QY[0] = A[1]; } if (B) { QX[m - 1] = B[0]; QY[m - 1] = B[1]; }   // model points sit on their side, not on the sample
+    return m; }
+  lineFit(m) {   // a straight line over the loaded samples: error is the outline's distance from the chord
+    const x0 = QX[0], y0 = QY[0], vx = QX[m - 1] - x0, vy = QY[m - 1] - y0, ln = Math.hypot(vx, vy); let sq = 0, px = 0;
+    for (let k = 0; k < m; k++) { const e = Math.abs((QX[k] - x0) * vy - (QY[k] - y0) * vx) / ln; sq += e * e; if (e > px) px = e; }
+    return { c: [x0, y0, x0 + vx / 3, y0 + vy / 3, x0 + 2 * vx / 3, y0 + 2 * vy / 3, QX[m - 1], QY[m - 1]], E: sq * STEP, px, line: true };
+  }
+  inRun(a, b) { const n = this.n; for (const [ra, L, s, Le, extra] of this.runs) {
+      if (!(((a - ra + n) % n <= L || extra.has(a)) && ((b - ra + n) % n <= L || extra.has(b)))) continue;
+      const oa = (a - s + n) % n, ob = (b - s + n) % n; if (oa < ob && ob <= Le) return true; } return false; }
+  // the piece from sample a to sample b: a straight line where that fits at least as well as a curve
+  seg(a, b) {
+    const m = this.load(a, b); if (this.inRun(a, b)) return this.lineFit(m);
+    const T = this.tout, U_ = this.tin, f = fitQ(m, T[2 * a], T[2 * a + 1], -U_[2 * b], -U_[2 * b + 1]), L = this.lineFit(m);
+    return L.px <= LINE_TOL && L.E <= f.E ? L : f;
+  }
+  // For each count k, the best outline with k points is found from scratch:
+  //   candidates (from the tracer): places a point may sit
+  //   table: the error of one piece between each pair of candidates, until pieces get hopeless
+  //   solve: dynamic programming over those errors gives the best k points for every k at once
+  prep() {
+    const n = this.n, x = this.x, y = this.y; x.set(this.x0); y.set(this.y0); this.fixed = new Set(this.pins);   // only pins are forced
+    const cand = new Set(this.cand), corner = this.corners = new Set(this.corners0), md = v => ((v % n) + n) % n;
+    const between = (a, b) => { const o = []; for (let q = 1, L = (b - a + n) % n; q < L; q++) o.push((a + q) % n); return o; };
+    // Corners are crossings of their two sides, each drawn one of two ways (the user's choice, not the fit's):
+    //   sharp   - one point at the crossing; the rounded-off samples are put back on the sides
+    //   rounded - a fillet between a point on each side, chosen from a few offered along it
+    // Model points take position and handle directions from the sides, not from the traced samples.
+    const model = this.model = new Map(), apex = this.apex = new Set(), must = this.must = new Set(), pre = {}, post = {}; let role = new Map(), pts = 0;
+    const push = (o, k, v) => { (o[k] = o[k] || []).push(...v); };
+    const la = new Set(this.junc.map(j => j.la)), lb = new Set(this.junc.map(j => j.lb));
+    this.lines.forEach(([a, b], k) => { if (la.has(k) && lb.has(k)) for (const i of between(a, b)) cand.delete(i); });   // a stroke between two corners is one piece
+    this.junc.forEach((j, jid) => {
+      const m = j.m, ka = j.ka, kb = j.kb, sharp = !!this.cst[jid], A = [], B = [];
+      if (j.c >= 0) corner.delete(j.c);
+      for (let o = 0; o < j.sa.length / 2; o++) A.push(md(m - ka - o)); for (let o = 0; o < j.sb.length / 2; o++) B.push(md(m + kb + o));
+      if (j.la >= 0 && (A[0] - this.lines[j.la][1] + n) % n < Math.floor(n / 2)) for (const i of between(md(this.lines[j.la][1] - 1), A[0])) cand.delete(i);
+      if (j.lb >= 0 && (this.lines[j.lb][0] - B[0] + n) % n < Math.floor(n / 2)) for (const i of between(B[0], md(this.lines[j.lb][0] + 1))) cand.delete(i);
+      const inner = between(A[0], B[0]);
+      if (sharp) {
+        for (let o = 0; o < j.zp.length / 2; o++) { const i = md(m - ka + 1 + o); x[i] = j.zp[2 * o] / 100; y[i] = j.zp[2 * o + 1] / 100; }
+        for (const i of inner) cand.delete(i); cand.add(m); must.add(m); corner.add(m); apex.add(m);
+        model.set(m, [j.x / 100, j.y / 100, j.u[0], j.u[1], j.v[0], j.v[1]]);
+        if (j.la >= 0) push(post, j.la, [m]); if (j.lb >= 0) push(pre, j.lb, [m]);
+      } else {
+        for (const i of A) cand.delete(i); for (const i of B) cand.delete(i);
+        if (j.one) for (const i of inner) cand.delete(i);          // the fillet is one piece
+        for (const i of inner) if (cand.has(i)) role.set(i, [jid, 'I']);
+        for (const [I, S, Dr, tag] of [[A, j.sa, j.da, 'A'], [B, j.sb, j.db, 'B']]) I.forEach((i, o) => {
+          model.set(i, [S[2 * o] / 100, S[2 * o + 1] / 100, Dr[2 * o], Dr[2 * o + 1], Dr[2 * o], Dr[2 * o + 1]]); if (o % 2 === 0) { cand.add(i); role.set(i, [jid, tag]); } });
+        if (j.la >= 0) push(post, j.la, A); if (j.lb >= 0) push(pre, j.lb, B);
+      }
+      pts += sharp ? 1 : 2;
+    });
+    role = this.role = new Map([...role].filter(([i]) => cand.has(i)));
+    const firstA = this.firstA = [], lastB = this.lastB = [];   // the offered points nearest the corner on the arriving side, furthest on the leaving side
+    for (const [i, [jid, tag]] of role) { const m = this.junc[jid].m;
+      if (tag === 'A' && (firstA[jid] === undefined || (m - i + n) % n < (m - firstA[jid] + n) % n)) firstA[jid] = i;
+      if (tag === 'B' && (lastB[jid] === undefined || (i - m + n) % n > (lastB[jid] - m + n) % n)) lastB[jid] = i; }
+    const tin = this.tin = new Float64Array(2 * n), tout = this.tout = new Float64Array(2 * n), set = (A, i, d) => { A[2 * i] = d[0]; A[2 * i + 1] = d[1]; };
+    for (let i = 0; i < n; i++) { const a = (i - KT + n) % n, b = (i + KT) % n, d = this.unit(x[b] - x[a], y[b] - y[a]); set(tin, i, d); set(tout, i, d); }
+    for (const c of corner) { const a = (c - KT + n) % n, b = (c + KT) % n; set(tin, c, this.unit(x[c] - x[a], y[c] - y[a])); set(tout, c, this.unit(x[b] - x[c], y[b] - y[c])); }
+    this.runs = [];
+    this.lines.forEach(([a, b, dx, dy], k) => { const L = (b - a + n) % n, d = [dx, dy];   // along a straight stroke, handles follow the stroke
+      for (let o = 0; o <= L; o++) { const q = (a + o) % n; if (o < L) set(tout, q, d); if (o > 0) set(tin, q, d); }
+      if (!corner.has(a)) set(tin, a, d); if (!corner.has(b)) set(tout, b, d);
+      // the stroke reaches on to the corners at its ends: a piece between any two points on it is a line
+      const out = e => (e - a + n) % n > L; let s0 = 0, e1 = L;
+      for (const e of pre[k] || []) if (out(e)) s0 = Math.max(s0, (a - e + n) % n);
+      for (const e of post[k] || []) if (out(e)) e1 = Math.max(e1, (e - a + n) % n);
+      this.runs.push([a, L, md(a - s0), s0 + e1, new Set([...(pre[k] || []), ...(post[k] || [])])]); });
+    for (const [i, v] of model) { tin[2 * i] = v[2]; tin[2 * i + 1] = v[3]; tout[2 * i] = v[4]; tout[2 * i + 1] = v[5]; }
+    const ord = new Set(); for (const c of this.pins) if (!apex.has(c)) ord.add(c); for (const c of corner) if (!apex.has(c)) ord.add(c);
+    this.struct = ord.size + pts;      // one per corner drawn sharp, two per corner drawn rounded, plus pins
+    this.zone = new Set();             // samples a point may not be nudged into or out of
+    for (const j of this.junc) { const nA = j.sa.length / 2, nB = j.sb.length / 2, a = md(j.m - j.ka - nA + 1); for (let o = 0; o < j.ka + nA + j.kb + nB - 1; o++) this.zone.add((a + o) % n); }
+    this.cs = [...new Set([...cand, ...this.pins])].sort((a, b) => a - b); this.N = this.cs.length;
+    this.fx = new Set(); this.cs.forEach((c, i) => { if (this.fixed.has(c) || must.has(c)) this.fx.add(i); });
+    this.ref = {}; this.scanned = false; this.built = false; this.prog = 0;
+  }
+  *buildGen() {
+    this.prep(); const N = this.N, cs = this.cs, lim = PRUNE * NOISE; this.TE = []; this.TP = [];
+    const role = this.role;
+    for (let a = 0; a < N; a++) { const E = [], P = []; let bad = 0; const ra = role.get(cs[a]);
+      for (let sp = 1; sp < N; sp++) { const j = (a + sp) % N, rj = role.get(cs[j]);
+        const own = !!rj && !!ra && ra[0] === rj[0] && (ra[1] === 'A' || ra[1] === 'I');   // this piece set out from that corner's arriving side
+        if (rj && rj[1] === 'I' && !own) { E.push(Infinity); P.push(Infinity); continue; }    // a point inside a fillet is reached only from the side it leaves
+        const f = this.seg(cs[a], cs[j]); E.push(f.E); P.push(f.px);
+        if (f.px > lim) { if (++bad >= 3) break; } else bad = 0;
+        if (this.fx.has(j)) break;       // a piece may end at a pin or a sharp corner, never pass one
+        if (rj && ((rj[1] === 'A' && !own && cs[j] === this.firstA[rj[0]]) || (own && cs[j] === this.lastB[rj[0]]))) break; }   // a rounded corner: stop on its arriving side, then one fillet to its leaving side
+      this.TE.push(E); this.TP.push(P); this.prog = (a + 1) / N; yield; }
+    this.solve(); this.analyse(); this.cache = null; this.built = true;
+  }
+  build() { for (const _ of this.buildGen()); }
+  solve() {
+    const N = this.N, cs = this.cs, klim = Math.min(N, KLIM), kneed = Math.min(klim, Math.max(this.struct + 2, 6)); let starts;
+    if (this.fx.size) starts = [Math.min(...this.fx)];
+    else if (this.firstA.some(v => v !== undefined)) {   // every outline holds a point on the arriving side of each rounded corner: try each for one corner
+      const by = []; for (const [c, [jid, tag]] of [...this.role].sort((a, b) => a[0] - b[0])) if (tag === 'A') (by[jid] = by[jid] || []).push(cs.indexOf(c));
+      let pick = null; for (const v of by) if (v && (!pick || v.length < pick.length)) pick = v; starts = pick.slice().sort((a, b) => a - b); }
+    else { let first = 0; if (this.runs.length) { const q = cs.indexOf(this.runs[0][0]); if (q >= 0) first = q; } starts = [...new Set([first, Math.floor(N / 4), Math.floor(N / 2), Math.floor(3 * N / 4)])]; }
+    const sol = {}; let K = null;
+    const walk = (bks, s, k) => { const nodes = []; let px = 0, j = N;
+      for (let kk = k; kk >= 1; kk--) { const i = bks[kk][j], a = (s + i) % N; nodes.push(cs[a]); px = Math.max(px, this.TP[a][j - i - 1]); j = i; } return [nodes, px]; };
+    starts.forEach((s, si) => {
+      const bks = [null], Es = [Infinity]; let prev = new Float64Array(N + 1).fill(Infinity), until = null; prev[0] = 0;
+      for (let k = 1; k <= klim; k++) {
+        const cur = new Float64Array(N + 1).fill(Infinity), bk = new Int32Array(N + 1).fill(-1);
+        for (let i = k - 1; i < N; i++) { const b = prev[i]; if (b === Infinity) continue; const te = this.TE[(s + i) % N], lim = Math.min(te.length, N - i);
+          for (let sp = 1; sp <= lim; sp++) { const v = b + te[sp - 1]; if (v < cur[i + sp]) { cur[i + sp] = v; bk[i + sp] = i; } } }
+        bks.push(bk); const E = cur[N]; Es.push(E); prev = cur;
+        if (si === 0) {
+          let done = false;
+          if (E < Infinity && k >= kneed) { if (Math.sqrt(Math.max(E, 0) / this.perimeter) <= 0.9 * NOISE) done = true; else if (k - 8 >= 1 && Es[k - 8] < Infinity && E > 0.97 * Es[k - 4]) done = true; }
+          if (done && walk(bks, s, k)[1] > SETTLE * NOISE) {   // a few more counts while some part still misses visibly
+            if (until === null) until = k + 12;
+            done = k >= until; }
+          if (done || k === klim) { K = k; break; }
+        } else if (k === K) break;
+      }
+      for (let k = 1; k <= K; k++) { if (Es[k] === Infinity || (sol[k] && !(Es[k] < sol[k].E))) continue;
+        const [nodes, px] = walk(bks, s, k);
+        sol[k] = { E: Es[k], px, nodes: nodes.sort((a, b) => a - b) }; }
+    });
+    const lo = Math.min(...Object.keys(sol).map(Number)); this.sol = sol; this.kmin = lo <= 3 && sol[3] ? 3 : lo;
+    let top = this.kmin; while (top < K && sol[top + 1]) top++; this.kmax = top;
+  }
+  kk(k) { return Math.min(Math.max(k, this.kmin), this.kmax); }
+  rms(k) { return Math.sqrt(Math.max(this.sol[this.kk(k)].E, 0) / this.perimeter); }
+  mx(k) { return this.sol[this.kk(k)].px; }
+  // the best k points, each then nudged off the candidate grid where that lowers the error
+  refine(k) {
+    k = this.kk(k); if (this.ref[k]) return this.ref[k];
+    const n = this.n, ns = this.sol[k].nodes.slice(), m = ns.length, has = new Set(ns), seg = [];
+    for (let i = 0; i < m; i++) seg.push(this.seg(ns[i], ns[(i + 1) % m]));
+    for (let pass = 0; pass < 2; pass++) { let moved = false;
+      for (let i = 0; i < m; i++) { const v = ns[i]; if (this.fixed.has(v) || this.apex.has(v)) continue;
+        const ip = (i - 1 + m) % m, a = ns[ip], b = ns[(i + 1) % m], gA = (v - a + n) % n, gB = (b - v + n) % n; let bestT = seg[ip].E + seg[i].E, best = null;
+        for (const d of POLISH) { if (d > 0 ? gB - d < 2 : gA + d < 2) continue; const c = (v + d + n) % n; if (has.has(c) || this.apex.has(c) || this.model.has(c) !== this.model.has(v) || this.zone.has(c) !== this.zone.has(v)) continue;
+          const f1 = this.seg(a, c), f2 = this.seg(c, b), tot = f1.E + f2.E; if (tot < bestT * (1 - 1e-6) - 1e-9) { bestT = tot; best = [c, f1, f2]; } }
+        if (best) { has.delete(v); has.add(best[0]); ns[i] = best[0]; seg[ip] = best[1]; seg[i] = best[2]; moved = true; } }
+      if (!moved) break; }
+    let E = 0, px = 0; const segs = [];
+    for (let i = 0; i < m; i++) { const b = ns[(i + 1) % m], f = seg[i]; E += f.E; if (f.px > px) px = f.px;
+      segs.push({ c: f.c, line: !!f.line, kind: this.corners.has(b) ? 'corner' : this.pins.has(b) ? 'pin' : 'smooth' }); }
+    return (this.ref[k] = { segs, rms: Math.sqrt(Math.max(E, 0) / this.perimeter), px });
+  }
+  scanBest() { this.refine(this.rec); this.scanned = true; }
+  // the count in use: the best fit plus the user's offset, kept within what this outline can take
+  place() { this.k = Math.min(Math.max(this.rec + this.off, this.kmin), this.kmax); this.cache = null; }
+  analyse() {
+    // best fit: the fewest points at which adding more stops helping (largest miss under SETTLE x noise, or within NEAR of
+    // the lowest this outline reaches), never fewer than its structural points.
+    const top = this.kmax, lim = Math.max(SETTLE * NOISE, NEAR * this.mx(top));
+    let f = this.kmin; while (f < top && this.mx(f) > lim) f++;
+    this.rec = Math.min(top, Math.max(f, this.struct)); 
+  }
+  npts() { return this.ell && this.useEll ? 2 : this.k; }
+  curves() {
+    if (this.cache && this.cache.k === this.k && this.cache.ell === (this.ell && this.useEll)) return this.cache;
+    if (this.ell && this.useEll) {   // a circle or ellipse: two half arcs
+      const e = this.ell, d = `M${e.x1} ${e.y1}A${e.rx} ${e.ry} ${e.rot} 1 0 ${e.x2} ${e.y2}A${e.rx} ${e.ry} ${e.rot} 1 0 ${e.x1} ${e.y1}Z`;
+      const pt = (x, y) => ({ c: [0, 0, 0, 0, 0, 0, x, y], line: false, kind: 'smooth' });
+      return (this.cache = { k: this.k, ell: true, segs: [pt(e.x2, e.y2), pt(e.x1, e.y1)], d, path: new Path2D(d), rms: e.rms, px: e.mx, match: null });
+    }
+    const R_ = this.refine(this.k), segs = R_.segs;
+    const f2 = v => (Math.round(v * 100) / 100).toString();
+    let d = `M${f2(segs[0].c[0])} ${f2(segs[0].c[1])}`;
+    for (const s of segs) d += s.line ? `L${f2(s.c[6])} ${f2(s.c[7])}` : 'C' + [2, 3, 4, 5, 6, 7].map(j => f2(s.c[j])).join(' ');
+    d += 'Z';
+    return (this.cache = { k: this.k, ell: false, segs, d, path: new Path2D(d), rms: R_.rms, px: R_.px, match: null });
+  }
+  // area match: overlap / union of the vector shape and the traced outline under it
+  match() {
+    const C = this.curves(); if (C.match !== null) return C.match;
+    const [x0, y0, x1, y1] = this.bbox, pad = 4, s = Math.min(4, 700 / Math.max(x1 - x0 + 2 * pad, y1 - y0 + 2 * pad));
+    const W = Math.ceil((x1 - x0 + 2 * pad) * s), H = Math.ceil((y1 - y0 + 2 * pad) * s);
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true });
+    const T = () => g.setTransform(s, 0, 0, s, (pad - x0) * s, (pad - y0) * s);
+    T(); g.fill(this.dense); const A = g.getImageData(0, 0, W, H).data;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); T(); g.fill(C.path); const B = g.getImageData(0, 0, W, H).data;
+    let both = 0, either = 0;
+    for (let i = 3; i < A.length; i += 4) { const a = A[i] >= 128, b = B[i] >= 128; if (a && b) both++; if (a || b) either++; }
+    return (C.match = either ? both / either : 1);
+  }
+}
+
+// ================= state =================
+const shapes = D.shapes.map((r, i) => new Shape(i, r));
+for (const s of shapes) { if (s.parent >= 0) shapes[s.parent].kids.push(s); }
+for (const s of shapes) { let d = 0, q = s; while (q.parent >= 0) { d++; q = shapes[q.parent]; } s.depth = d; }
+function relink() { for (const s of shapes) s.kids = []; for (const s of shapes) if (s.parent >= 0 && shapes[s.parent]) shapes[s.parent].kids.push(s);
+  for (const s of shapes) { let d = 0, q = s; while (q.parent >= 0 && shapes[q.parent]) { d++; q = shapes[q.parent]; } s.depth = d; } }
+const paintOrder = () => shapes.slice().sort((a, b) => a.z - b.z || a.depth - b.depth || a.i - b.i);
+const X = { crop: 'image', pad: 0, square: false, title: '', ids: false, prec: 2, minify: false, inherit: null };   // export options
+// palette: colors found in the image; each shape's fill is one of them, or null (transparent)
+let palette = [];
+const bg = { fill: null };   // the background: a full-canvas fill behind every shape, or none
+function detectedColors() { palette = D.palette.map(hex => ({ hex, op: 1 })); X.inherit = null; for (const s of shapes) s.fill = D.shapes[s.i].fill >= 0 ? palette[D.shapes[s.i].fill] : null;
+  bg.fill = D.background >= 0 ? palette[D.background] : null; }
+detectedColors();
+let sel = null, selBg = false, pinMode = false, ready = false, fitting = false, active = null;
+const KEY = `smoothtrace:${D.stem}:${shapes.length}:${shapes.reduce((a, s) => a + s.n, 0)}`;
+function settings() {
+  const out = { image: D.source, shapes: shapes.length, offset: {}, pins: {}, corners: {}, background: bg.fill ? palette.indexOf(bg.fill) : null, hidden: shapes.filter(s => s.hidden).map(s => s.i + 1),
+    curves: shapes.filter(s => s.ell && !s.useEll).map(s => s.i + 1),
+    colors: palette.map(c => c.hex), opacity: palette.map(c => c.op), fill: shapes.map(s => s.fill ? palette.indexOf(s.fill) : null),
+    order: shapes.map(s => s.z), export: { ...X, inherit: X.inherit ? palette.indexOf(X.inherit) : null } };
+  for (const s of shapes) { if (s.off) out.offset[s.i + 1] = s.off; if (s.pins.size) out.pins[s.i + 1] = [...s.pins].sort((a, b) => a - b); if (s.cst.some((v, q) => v !== !!s.junc[q].s)) out.corners[s.i + 1] = s.cst.map(v => v ? 's' : 'r').join(''); }
+  return out;
+}
+function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(settings())); } catch (e) {} }
+// how each corner of a shape is drawn, from a saved value: 'sharp', 'round', or one 's' or 'r' per corner; otherwise as measured
+function cornerStates(s, v) { return s.junc.map((j, q) => v === 'sharp' ? true : v === 'round' ? false : typeof v === 'string' && q < v.length ? v[q] === 's' : !!j.s); }
+function applySettings(o, rebuild) {
+  const hid = Array.isArray(o.hidden) ? o.hidden : o.dropped;      // dropped: the name in older settings
+  if (Array.isArray(hid)) for (const s of shapes) { s.hidden = hid.includes(s.i + 1); s.why = s.hidden ? (s.auto || 'you') : ''; }
+  if (Array.isArray(o.colors) && Array.isArray(o.fill) && o.fill.length === shapes.length) {
+    palette = o.colors.map((hex, i) => ({ hex: String(hex), op: Array.isArray(o.opacity) && o.opacity[i] != null ? Math.min(Math.max(+o.opacity[i], 0), 1) : 1 }));
+    for (const s of shapes) { const f = o.fill[s.i]; s.fill = f == null || f < 0 ? null : palette[f] || null; }
+    bg.fill = o.background == null || o.background < 0 ? null : palette[o.background] || null;
+  }
+  if (Array.isArray(o.curves)) for (const s of shapes) { s.useEll = !!s.ell && !o.curves.includes(s.i + 1); s.cache = null; }
+  if (Array.isArray(o.order) && o.order.length === shapes.length) for (const s of shapes) s.z = +o.order[s.i] || 0;
+  if (o.export) { const e = o.export; Object.assign(X, { crop: e.crop === 'tight' ? 'tight' : 'image', pad: Math.min(Math.max(+e.pad || 0, 0), 50), square: !!e.square, title: String(e.title || ''), ids: !!e.ids,
+    prec: [0, 1, 2].includes(+e.prec) ? +e.prec : 2, minify: !!e.minify, inherit: e.inherit != null && palette[e.inherit] ? palette[e.inherit] : null }); }
+  for (const s of shapes) {
+    const p = ((o.pins && o.pins[s.i + 1]) || []).map(v => ((v % s.n) + s.n) % s.n);
+    const st = cornerStates(s, o.corners && o.corners[s.i + 1]);
+    const diff = p.length !== s.pins.size || p.some(v => !s.pins.has(v)) || st.some((v, q) => v !== s.cst[q]);
+    s.pins = new Set(p); s.cst = st; if (diff && rebuild) s.build();
+    const of = o.offset && o.offset[s.i + 1], k = o.points && o.points[s.i + 1];      // points: an absolute count, from older settings
+    if (s.built) { s.off = of != null ? Math.round(+of) || 0 : k != null ? Math.round(+k) - s.rec : 0; s.place(); }
+  }
+}
+
+// ================= canvas =================
+const stage = $('stage'), cv = $('view'), ctx = cv.getContext('2d');
+const ink = new Image(); ink.src = D.ink;
+let view = { s: 1, x: 0, y: 0 };
+const show = { source: 'gray', outline: true, points: true, infill: false, diff: false, hidden: false };
+const srcImg = new Image(); let grayImg = null;
+function fitView(target) {
+  const r = stage.getBoundingClientRect(), pad = 30;
+  const [x0, y0, x1, y1] = target ? target.bbox : [0, 0, D.w, D.h];
+  const w = Math.max(x1 - x0, 1), h = Math.max(y1 - y0, 1), s = Math.min((r.width - 2 * pad) / w, (r.height - 2 * pad) / h, target ? 10 : 99);
+  view = { s, x: (r.width - w * s) / 2 - x0 * s, y: (r.height - h * s) / 2 - y0 * s };
+}
+function resize() { const r = stage.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+// a filled shape is painted with its unfilled direct children cut out; filled children go on top
+function paintList() {
+  const out = [];
+  for (const s of paintOrder()) { if (!s.fill || s.hidden) continue; const p = new Path2D(); p.addPath(s.curves().path); for (const c of s.kids) if (!c.fill && !c.hidden) p.addPath(c.curves().path); out.push([s.fill, p]); }
+  return out;
+}
+// export canvas: the source frame or a tight box around the filled shapes, plus padding, optionally square
+const r2 = v => Math.round(v * 100) / 100;
+function frame() {
+  let x0 = 0, y0 = 0, x1 = D.w, y1 = D.h;
+  const L = shapes.filter(s => s.fill && !s.hidden);
+  if (X.crop === 'tight' && L.length) { x0 = Math.min(...L.map(s => s.bbox[0])); y0 = Math.min(...L.map(s => s.bbox[1])); x1 = Math.max(...L.map(s => s.bbox[2])); y1 = Math.max(...L.map(s => s.bbox[3])); }
+  const pad = X.pad / 100 * Math.max(x1 - x0, y1 - y0); x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+  if (X.square) { const w = x1 - x0, h = y1 - y0, sd = Math.max(w, h); x0 -= (sd - w) / 2; y0 -= (sd - h) / 2; x1 = x0 + sd; y1 = y0 + sd; }
+  return [r2(x0), r2(y0), r2(x1 - x0), r2(y1 - y0)];
+}
+function allPath() { const p = new Path2D(); for (const s of shapes) if (!s.hidden) p.addPath(s.curves().path); return p; }
+function draw() {
+  const dpr = devicePixelRatio || 1, W = cv.width, H = cv.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = css('--surface-1'); ctx.fillRect(0, 0, W, H);
+  const T = [view.s * dpr, 0, 0, view.s * dpr, view.x * dpr, view.y * dpr];
+  if (show.diff && ready) drawDiff(T, W, H);
+  else {
+    const im = show.source === 'original' ? (srcImg.complete && srcImg.naturalWidth ? srcImg : null) : show.source === 'gray' ? grayImg : null;
+    if (im) { ctx.setTransform(...T); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, 0, 0, D.w, D.h); }
+    if (show.infill && ready) { ctx.setTransform(...T); if (bg.fill) { ctx.globalAlpha = bg.fill.op; ctx.fillStyle = bg.fill.hex; ctx.fillRect(...frame()); } for (const [c, path] of paintList()) { ctx.globalAlpha = c.op; ctx.fillStyle = c.hex; ctx.fill(path, 'evenodd'); } ctx.globalAlpha = 1; }
+  }
+  if (!ready && !fitting) return;
+  const vis = s => s.built && (!fitting || s.scanned || s === active);
+  if (fitting) {   // live fitting: outlines waiting their turn are drawn faint, the rest as fitted so far
+    ctx.setTransform(...T); ctx.strokeStyle = css('--text-secondary'); ctx.lineWidth = 1 / view.s; ctx.globalAlpha = 0.45;
+    for (const s of shapes) if (!vis(s) && !s.hidden) ctx.stroke(s.dense); ctx.globalAlpha = 1;
+  }
+  if (show.outline) {
+    ctx.setTransform(...T); ctx.strokeStyle = css('--outline');
+    for (const s of shapes) { if (s.hidden || !vis(s)) continue; ctx.globalAlpha = sel && s !== sel ? 0.6 : 1; ctx.lineWidth = (s === sel ? 2.6 : 1.2) / view.s; ctx.stroke(s.curves().path); }
+    ctx.globalAlpha = 1;
+  }
+  { const fr = frame(), custom = fr[0] !== 0 || fr[1] !== 0 || fr[2] !== D.w || fr[3] !== D.h;   // export canvas outline
+    if (selBg || custom) { ctx.setTransform(...T); ctx.strokeStyle = css(selBg ? '--series-1' : '--text-secondary'); ctx.lineWidth = (selBg ? 2 : 1) / view.s; if (!selBg) ctx.setLineDash([6 / view.s, 5 / view.s]); ctx.strokeRect(...fr); ctx.setLineDash([]); } }
+  // hidden shapes: dashed, only when asked for or selected
+  ctx.setTransform(...T); ctx.strokeStyle = css('--text-secondary'); ctx.setLineDash([5 / view.s, 4 / view.s]);
+  for (const s of shapes) if (s.hidden && s.built && (show.hidden || s === sel)) { ctx.lineWidth = (s === sel ? 2.4 : 1.2) / view.s; ctx.stroke(s.curves().path); }
+  ctx.setLineDash([]);
+  if (show.points) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const blue = css('--series-1'), purple = css('--corner'), ring = css('--surface-1'), dark = css('--text-primary');
+    for (const s of shapes) {
+      if ((s.hidden && s !== sel) || !vis(s)) continue;
+      const big = s === sel, r = (big ? Math.max(3, Math.min(5.5, view.s * 1.9)) : Math.max(1.8, Math.min(3.5, view.s * 1.2))) * dpr;
+      ctx.globalAlpha = sel && !big ? 0.55 : 1;
+      for (const g of s.curves().segs) {
+        const px = (g.c[6] * view.s + view.x) * dpr, py = (g.c[7] * view.s + view.y) * dpr;
+        if (px < -10 || py < -10 || px > W + 10 || py > H + 10) continue;
+        ctx.beginPath();
+        if (g.kind === 'corner') ctx.rect(px - r, py - r, 2 * r, 2 * r); else ctx.arc(px, py, r, 0, 2 * Math.PI);
+        ctx.fillStyle = g.kind === 'corner' ? purple : blue; ctx.fill(); ctx.lineWidth = 1.2 * dpr; ctx.strokeStyle = ring; ctx.stroke();
+        if (g.kind === 'pin') { ctx.beginPath(); ctx.arc(px, py, r + 3 * dpr, 0, 2 * Math.PI); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = dark; ctx.stroke(); }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (cornerMarks(sel) && !fitting) {   // the selected shape's corners: a diamond at each crossing, filled if drawn sharp, hollow if drawn rounded
+    ctx.setTransform(1, 0, 0, 1, 0, 0); const col = css('--corner'), back = css('--surface-1'), r = 6.5 * dpr;
+    sel.junc.forEach((j, q) => { const px = (j.x / 100 * view.s + view.x) * dpr, py = (j.y / 100 * view.s + view.y) * dpr;
+      ctx.beginPath(); ctx.moveTo(px, py - r); ctx.lineTo(px + r, py); ctx.lineTo(px, py + r); ctx.lineTo(px - r, py); ctx.closePath();
+      ctx.lineWidth = 4 * dpr; ctx.strokeStyle = back; ctx.stroke(); ctx.fillStyle = sel.cst[q] ? col : back; ctx.fill(); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = col; ctx.stroke(); });
+  }
+}
+const off = document.createElement('canvas'), octx = off.getContext('2d', { willReadFrequently: true });
+function drawDiff(T, W, H) {
+  off.width = W; off.height = H;
+  octx.setTransform(...T); octx.imageSmoothingQuality = 'high'; octx.drawImage(ink, 0, 0, D.w, D.h);
+  const a = octx.getImageData(0, 0, W, H).data;
+  octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, W, H); octx.setTransform(...T); octx.fillStyle = '#000'; for (const [, path] of paintList()) octx.fill(path, 'evenodd');
+  const b = octx.getImageData(0, 0, W, H).data, out = ctx.createImageData(W, H), o = out.data;
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const bg = hex(css('--surface-1')), both = [168, 168, 168], lost = hex(css('--accent-2')), add = hex(css('--series-1'));
+  for (let i = 0; i < o.length; i += 4) { const A = a[i + 3] >= 128, B = b[i + 3] >= 128; const c = A && B ? both : A ? lost : B ? add : bg; o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; o[i + 3] = 255; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.putImageData(out, 0, 0);
+}
+
+// nearest outline sample (any shape, or just one), in artwork coordinates
+function nearest(x, y, only) {
+  let best = { d: Infinity, s: null, k: -1 };
+  for (const s of only ? [only] : shapes) {
+    if (!only && s.hidden && !show.hidden) continue;
+    const [x0, y0, x1, y1] = s.bbox; if (!only && (x < x0 - 40 || x > x1 + 40 || y < y0 - 40 || y > y1 + 40)) continue;
+    for (let k = 0; k < s.n; k++) { const d = (s.x[k] - x) ** 2 + (s.y[k] - y) ** 2; if (d < best.d) best = { d, s, k }; }
+  }
+  best.d = Math.sqrt(best.d); return best;
+}
+
+
+let drag = null;
+stage.addEventListener('pointerdown', e => { if (e.target.closest('button, .busy')) return; drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; stage.setPointerCapture(e.pointerId); });
+stage.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return; drag.moved = true; stage.classList.add('dragging'); view.x = drag.vx + dx; view.y = drag.vy + dy; draw(); });
+stage.addEventListener('pointerup', e => {
+  const d = drag; drag = null; stage.classList.remove('dragging'); if (!d || d.moved || !ready) return;
+  const r = stage.getBoundingClientRect(), x = (e.clientX - r.left - view.x) / view.s, y = (e.clientY - r.top - view.y) / view.s;
+  if (pinMode && sel) {
+    const nb = nearest(x, y, sel); if (nb.d * view.s > 14) return;
+    const near = Math.max(3, Math.round(6 / view.s / STEP));
+    const hit = [...sel.pins].find(p => Math.min((p - nb.k + sel.n) % sel.n, (nb.k - p + sel.n) % sel.n) <= near);
+    if (hit !== undefined) sel.pins.delete(hit); else sel.pins.add(nb.k);
+    sel.build(); sel.scanBest(); sel.place(); changed(sel); return;
+  }
+  if (cornerMarks(sel)) {   // a corner's diamond: switch that corner between sharp and rounded
+    const q = sel.junc.findIndex(j => Math.hypot(j.x / 100 - x, j.y / 100 - y) * view.s <= 11);
+    if (q >= 0) { setCorners(sel, sel.cst.map((v, i) => i === q ? !v : v)); return; }
+  }
+  // every shape the click is inside, smallest first; clicking again steps to the next one. Never the background.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const hits = shapes.filter(s => (!s.hidden || show.hidden) && ctx.isPointInPath(s.dense, x, y)).sort((a, b) => a.area - b.area || a.i - b.i);
+  if (!hits.length) { const nb = nearest(x, y); select(nb.s && nb.d * view.s <= 8 ? nb.s : null); return; }   // thin strokes: a near miss still counts
+  select(hits[(hits.indexOf(sel) + 1) % hits.length]);
+});
+function zoomAt(f, cx, cy) { const ns = Math.min(Math.max(view.s * f, 0.1), 120); view.x = cx - (cx - view.x) * ns / view.s; view.y = cy - (cy - view.y) * ns / view.s; view.s = ns; draw(); }
+stage.addEventListener('wheel', e => { e.preventDefault(); const r = stage.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+stage.addEventListener('dblclick', () => { fitView(); draw(); });
+const centre = () => { const r = stage.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
+$('zin').onclick = () => zoomAt(1.5, ...centre()); $('zout').onclick = () => zoomAt(1 / 1.5, ...centre()); $('zfit').onclick = () => { fitView(); draw(); };
+$('zsel').onclick = () => { if (sel) { fitView(sel); draw(); } };
+
+// ================= panel =================
+const live = () => shapes.filter(s => !s.hidden);
+function totals() {
+  const L = live(), nd = shapes.length - L.length;
+  $('tPts').textContent = L.reduce((a, s) => a + s.npts(), 0);
+  $('tShapes').textContent = L.length;
+  $('tShapesL').textContent = nd ? `shapes shown, ${nd} hidden` : 'shapes';
+  $('tAdj').textContent = L.filter(s => s.off || s.pins.size || s.cst.some((v, q) => v !== !!s.junc[q].s)).length;
+}
+const WHY = { small: 'too small', you: 'hidden by you', unfit: 'not fitted yet' };
+function renderList() {
+  const row = s => `<button data-i="${s.i}" class="${s === sel ? 'on' : ''} ${s.hidden ? 'hid' : ''}"><span class="dot ${s.fill ? '' : 'nofill'}" style="${s.fill && okHex(s.fill.hex) ? 'background:' + s.fill.hex : ''}"></span><span>Shape ${s.i + 1}</span><span class="n">${s.hidden ? (WHY[s.why] || 'hidden') : s.npts() + ' pts'}</span><span class="adj">${s.off || s.pins.size ? '•' : ''}</span></button>`;
+  const L = live(), X = shapes.filter(s => s.hidden);
+  const bgRow = `<button data-i="-1" class="${selBg ? 'on' : ''}"><span class="dot ${bg.fill ? '' : 'nofill'}" style="${bg.fill && okHex(bg.fill.hex) ? 'background:' + bg.fill.hex : ''}"></span><span>Background</span><span class="n">${bg.fill ? 'filled' : 'transparent'}</span><span></span></button>`;
+  $('list').innerHTML = bgRow + `<div class="grp">Shown (${L.length}) · • adjusted</div>` + L.map(row).join('') +
+    (X.length ? `<div class="grp">Hidden: left out of the SVG (${X.length})</div>` + X.map(row).join('') : '');
+}
+function openList(open) { $('list').classList.toggle('open', open); $('sPick').setAttribute('aria-expanded', open);
+  if (open) { const b = $('list').querySelector('button.on'); if (b) b.scrollIntoView({ block: 'nearest' }); } }
+$('sPick').onclick = () => { if (ready) openList(!$('list').classList.contains('open')); };
+$('list').addEventListener('click', e => { const b = e.target.closest('button'); if (b && ready) { openList(false); if (+b.dataset.i < 0) selectBg(); else select(shapes[+b.dataset.i], true); } });
+
+function setK(k) { if (!sel || !sel.built) return; sel.off = Math.min(Math.max(k, sel.kmin), sel.kmax) - sel.rec; sel.place(); changed(sel); }
+$('kMinus').onclick = () => sel && setK(sel.k - 1);
+$('kPlus').onclick = () => sel && setK(sel.k + 1);
+// redraw a shape's corners: st[q] true = sharp. The shape is refitted around them.
+function setCorners(s, st) { if (!ready || !st.some((v, q) => v !== s.cst[q])) return; s.cst = st; s.build(); s.scanBest();
+  s.place(); changed(s); }
+for (const [id, m] of [['cSharp', 'sharp'], ['cRound', 'round']]) $(id).onclick = () => { if (sel) setCorners(sel, cornerStates(sel, m)); };
+window.__marks = () => cornerMarks(sel) ? sel.junc.map(j => [j.x / 100 * view.s + view.x, j.y / 100 * view.s + view.y]) : [];   // screen positions of the corner marks (for tests)
+const cornerMarks = s => s && s.junc.length && s.built && !(s.ell && s.useEll);   // marks are shown, and clickable, on the selected shape
+$('sBest').onclick = () => { if (!sel) return; sel.off = 0; sel.place(); changed(sel); };
+const xn = v => (v / NOISE).toFixed(2) + '×';
+
+function fillButtons(t) {
+  return `<button data-f="-1" class="nofill ${t.fill ? '' : 'on'}" title="No fill (transparent)" aria-label="No fill"></button>` +
+    palette.map((c, i) => `<button data-f="${i}" class="${t.fill === c ? 'on' : ''}" style="background:${okHex(c.hex) ? c.hex : '#000'};opacity:${0.25 + 0.75 * c.op}" title="${esc(c.hex)}${c.op < 1 ? ', ' + Math.round(c.op * 100) + '% opacity' : ''}" aria-label="Fill ${esc(c.hex)}"></button>`).join('');
+}
+function renderSel() {
+  const s = sel; legend();
+  $('sel').style.opacity = s || selBg ? 1 : .6; $('zsel').style.display = s ? '' : 'none';
+  for (const id of ['sPrev', 'sNext']) $(id).disabled = !ready;
+  for (const el of document.querySelectorAll('#sel .so')) el.style.display = selBg ? 'none' : '';
+  $('pinNote').style.display = pinMode && !selBg ? 'block' : 'none';
+  if (selBg) {   // the background has a fill and nothing else
+    $('sTitle').textContent = 'Background'; $('sPickMeta').textContent = `first of ${shapes.length + 1} ▾`;
+    $('fillTitle').textContent = 'Fill: covers the whole canvas, behind every shape';
+    $('fillRow').innerHTML = fillButtons(bg); return;
+  }
+  $('fillTitle').textContent = 'Fill';
+  if (!s) {
+    $('sTitle').textContent = 'No shape selected'; $('sPickMeta').textContent = 'all shapes ▾';
+    for (const id of ['sPts', 'sRms', 'sArea', 'sShift']) $(id).textContent = '–';
+    for (const id of ['sKVal', 'sKNote']) $(id).textContent = '';
+    $('fillRow').innerHTML = '<span class="note">Click a shape on the artwork, or use the arrows.</span>'; return;
+  }
+  const C = s.curves();
+  $('sTitle').textContent = `Shape ${s.i + 1}` + (s.hidden ? ' (hidden)' : '') + (s.pins.size ? ` · ${s.pins.size} pinned` : '');
+  $('sPickMeta').textContent = `${s.i + 1} of ${shapes.length} ▾`;
+  $('sHide').textContent = s.hidden ? 'Show shape' : 'Hide shape';
+  $('sPts').textContent = s.npts();
+  const round = !!(s.ell && s.useEll), kind = s.ell ? (s.ell.circle ? 'circle' : 'ellipse') : '';
+  $('ellRow').style.display = s.ell ? '' : 'none';
+  for (const el of document.querySelectorAll('#sel .co')) el.style.display = round ? 'none' : '';
+  if (s.ell) { $('ellNote').textContent = round ? `This outline is ${kind === 'circle' ? 'a circle' : 'an ellipse'}, so it is written as two exact arcs.` : `This outline matches ${kind === 'circle' ? 'a circle' : 'an ellipse'}, but is being fitted with curves.`;
+    $('sEll').textContent = round ? 'Fit with curves instead' : `Write as ${kind === 'circle' ? 'a circle' : 'an ellipse'}`; }
+  $('cornerRow').style.display = s.junc.length && !round ? '' : 'none';
+  if (s.junc.length) { const one = s.junc.length === 1;
+    $('cornerNote').textContent = `${one ? '1 corner' : s.junc.length + ' corners'}, marked with ${one ? 'a diamond' : 'diamonds'} on the artwork: ${s.cst.filter(v => v).length} sharp, ${s.cst.filter(v => !v).length} rounded. Click a diamond to switch that corner. Sharp is one point where the two sides cross; rounded is two points with the rounding between them.`; }
+  $('fillRow').innerHTML = fillButtons(s);
+  $('sArea').textContent = (s.match() * 100).toFixed(1) + '%';
+  $('sRms').textContent = xn(C.rms);
+  $('sRmsX').textContent = `of the noise floor (${C.rms.toFixed(2)}px error)`;
+  $('sShift').textContent = `${C.px.toFixed(2)}px`;
+  const d = s.k - s.rec;
+  $('kMinus').disabled = s.k <= s.kmin; $('kPlus').disabled = s.k >= s.kmax; $('sBest').disabled = s.off === 0;
+  $('sKVal').textContent = `${s.k} ${s.k === 1 ? 'point' : 'points'}`;
+  $('sKNote').textContent = d === 0 ? `At best fit${s.off ? ` (the furthest this outline goes toward your ${s.off > 0 ? '+' : '−'}${Math.abs(s.off)})` : ''}.` : `Best fit is ${s.rec}. You are ${Math.abs(d)} ${d > 0 ? 'above' : 'below'} it${d !== s.off ? `, the furthest this outline goes toward your ${s.off > 0 ? '+' : '−'}${Math.abs(s.off)}` : ''}. The offset stays when corners change.`;
+  $('pinMode').classList.toggle('on', pinMode);
+}
+function select(s, zoom) { if (s && !s.built) { s.build(); s.scanBest(); s.place(); }
+  sel = s || null; selBg = false; if (zoom && sel) fitView(sel); renderSel(); renderList(); draw(); }
+function selectBg() { sel = null; selBg = true; if (pinMode) $('pinMode').click(); fitView(); renderSel(); renderList(); draw(); }
+function changed(s) { s.cache = null; saveLocal(); totals(); renderSel(); renderList(); renderSize(); draw(); }
+function allTo(f) { for (const s of shapes) { f(s); s.cache = null; } saveLocal(); totals(); renderSel(); renderList(); renderSize(); draw(); }
+function stepSel(d) {   // Background first, then the shown shapes
+  const L = [null, ...live()]; let j = selBg ? 0 : sel ? L.indexOf(sel) : (d > 0 ? -1 : 1);
+  if (sel && j < 0) j = L.findIndex(s => s && s.i > sel.i) - (d > 0 ? 1 : 0);
+  const t = L[((j + d) % L.length + L.length) % L.length];
+  if (t) select(t, true); else selectBg(); }
+$('sPrev').onclick = () => stepSel(-1);
+$('sNext').onclick = () => stepSel(1);
+$('pinMode').onclick = () => { pinMode = !pinMode; stage.classList.toggle('pin', pinMode);
+  $('hint').textContent = pinMode ? 'Pin mode: click the selected shape’s outline to add or remove a pin' : 'Click a shape to select it, again for the one around it · scroll to zoom · drag to pan · double-click to fit'; renderSel(); };
+$('clearPins').onclick = () => { if (!sel || !sel.pins.size) return; sel.pins.clear(); sel.build(); sel.scanBest(); sel.place(); changed(sel); };
+$('sHide').onclick = () => { if (!sel) return; sel.hidden = !sel.hidden; sel.why = sel.hidden ? 'you' : ''; changed(sel); };
+$('allBest').onclick = () => { if (!ready) return; const go = () => { ready = true; allTo(s => { s.off = 0; if (s.built) s.place(); s.useEll = !!s.ell; }); };
+  const todo = shapes.filter(s => !s.scanned || !s.built); for (const s of todo) if (s.why === 'unfit') { s.hidden = false; s.why = ''; }
+  if (todo.length) { ready = false; select(null); fitShapes(todo, go); } else go(); };
+
+const SRC = [['none', 'None'], ['original', 'Original'], ['gray', 'Grayscale']];
+const TOG = [['outline', 'Outline'], ['points', 'Points'], ['infill', 'Infill'], ['diff', 'Difference'], ['hidden', 'Hidden']];
+function renderShow() {
+  $('srcSeg').innerHTML = SRC.map(([k, l]) => `<button data-k="${k}" class="${show.source === k ? 'on' : ''}">${l}</button>`).join('');
+  $('toggles').innerHTML = TOG.map(([k, l]) => `<button data-k="${k}" class="${show[k] ? 'on' : ''}">${l}</button>`).join('');
+  legend();
+}
+$('srcSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; show.source = b.dataset.k; renderShow(); draw(); });
+$('toggles').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k; show[k] = !show[k];
+  if (show[k] && k === 'infill') show.diff = false; if (show[k] && k === 'diff') show.infill = false;   // one or the other
+  renderShow(); draw(); });
+function legend() {
+  const it = [];
+  if (show.diff) it.push(['#a8a8a8', 'in both', 'sq'], [css('--accent-2'), 'lost from the original', 'sq'], [css('--series-1'), 'added by the vector', 'sq']);
+  if (show.outline) it.push([css('--outline'), 'vector outline', 'sq']);
+  if (show.hidden) it.push([css('--text-secondary'), 'hidden shape (dashed)', 'sq']);
+  if (show.points) it.push([css('--series-1'), 'smooth join', ''], [css('--corner'), 'sharp corner', 'sq'], ['', 'pinned', 'ring']);
+  if (cornerMarks(sel)) it.push([css('--corner'), 'corner drawn sharp', 'dia'], ['', 'corner drawn rounded (click either to switch)', 'dia hollow']);
+  $('legend').innerHTML = it.map(([c, t, k]) => `<span><span class="sw ${k}" style="${c ? 'background:' + c : ''}"></span>${t}</span>`).join('');
+}
+
+// ---- palette
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const okHex = h => /^#[0-9a-f]{6}$/i.test(h);
+function renderPalette() {
+  $('palette').innerHTML = palette.length ? palette.map((c, i) => { const n = shapes.filter(s => s.fill === c).length, onBg = bg.fill === c;
+    return `<div class="chip"><input type="color" data-i="${i}" value="${okHex(c.hex) ? esc(c.hex) : '#000000'}" aria-label="Color ${i + 1}"><span class="hex">${esc(c.hex)}</span><span class="n">${n} shape${n === 1 ? '' : 's'}${onBg ? ' + background' : ''}</span><span class="op"><input type="number" data-op="${i}" min="0" max="100" step="5" value="${Math.round(c.op * 100)}" aria-label="Opacity of color ${i + 1}, percent">%</span><button data-rm="${i}" title="Remove this color; its shapes lose their fill" aria-label="Remove color">×</button></div>`; }).join('')
+    : '<div class="note">No colors yet. Add one, then assign it to shapes.</div>';
+  $('xInherit').innerHTML = '<option value="-1">None</option>' + palette.map((c, i) => `<option value="${i}" ${X.inherit === c ? 'selected' : ''}>${esc(c.hex)}</option>`).join('');
+  renderSize();
+}
+function colorsChanged() { renderList(); renderSize(); if (!show.infill) { show.infill = true; show.diff = false; renderShow(); } saveLocal(); renderPalette(); renderSel(); draw(); }
+$('palette').addEventListener('input', e => { const o = e.target.dataset.op;
+  if (o != null) { palette[+o].op = Math.min(Math.max((+e.target.value || 0) / 100, 0), 1); if (!show.infill) { show.infill = true; show.diff = false; renderShow(); } draw(); return; }
+  const i = e.target.dataset.i; if (i == null) return; palette[+i].hex = e.target.value;
+  e.target.parentNode.querySelector('.hex').textContent = e.target.value; if (!show.infill) { show.infill = true; show.diff = false; renderShow(); } draw(); });
+$('palette').addEventListener('change', e => { if (e.target.dataset.i != null || e.target.dataset.op != null) { saveLocal(); renderSel(); renderList(); renderSize(); } });
+$('palette').addEventListener('click', e => { const b = e.target.closest('button[data-rm]'); if (!b) return; const c = palette[+b.dataset.rm];
+  for (const s of shapes) if (s.fill === c) s.fill = null; if (bg.fill === c) bg.fill = null; if (X.inherit === c) X.inherit = null; palette.splice(+b.dataset.rm, 1); colorsChanged(); });
+const NEWC = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#6a4ce2', '#ffffff', '#191919'];
+$('addColor').onclick = () => { palette.push({ hex: NEWC.find(h => !palette.some(c => c.hex.toLowerCase() === h)) || '#808080', op: 1 }); saveLocal(); renderPalette(); renderSel(); };
+$('resetColors').onclick = () => { detectedColors(); colorsChanged(); };
+$('fillRow').addEventListener('click', e => { const b = e.target.closest('button'); const t = selBg ? bg : sel; if (!b || !t) return; t.fill = +b.dataset.f < 0 ? null : palette[+b.dataset.f]; colorsChanged(); });
+
+// ---- output: one path per color at each nesting depth, in paint order
+// numbers and path data at the export precision
+function num(v) { const m = 10 ** X.prec; let t = (Math.round(v * m) / m).toString(); if (t === '-0') t = '0';
+  if (X.minify) t = t.replace(/^(-?)0\./, '$1.'); return t; }
+const join = a => X.minify ? a.reduce((t, v, i) => t + (i && v[0] !== '-' ? ' ' : '') + v, '') : a.join(' ');
+function dOf(s) {
+  if (s.ell && s.useEll) { const e = s.ell, arc = [num(e.rx), num(e.ry), num(e.rot), '1', '0'];
+    return 'M' + join([num(e.x1), num(e.y1)]) + 'A' + join([...arc, num(e.x2), num(e.y2)]) + 'A' + join([...arc, num(e.x1), num(e.y1)]) + 'Z'; }
+  const g = s.curves().segs; let d = 'M' + join([num(g[0].c[0]), num(g[0].c[1])]);
+  for (const q of g) d += q.line ? 'L' + join([num(q.c[6]), num(q.c[7])]) : 'C' + join([2, 3, 4, 5, 6, 7].map(j => num(q.c[j])));
+  return d + 'Z'; }
+const escX = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// one path per color at each stacking level, in paint order (or one per shape, when shapes are named)
+function svgText() {
+  const groups = [], nl = X.minify ? '' : '\n';
+  for (const s of paintOrder()) { if (!s.fill || s.hidden) continue;
+    const d = dOf(s) + s.kids.filter(c => !c.fill && !c.hidden).map(dOf).join('');
+    const g = X.ids ? null : groups.find(g => g.z === s.z && g.depth === s.depth && g.c === s.fill);
+    if (g) g.d += d; else groups.push({ z: s.z, depth: s.depth, c: s.fill, d, id: s.i + 1 }); }
+  const [fx, fy, fw, fh] = frame(), whole = fx === 0 && fy === 0;
+  const paint = c => `fill="${c === X.inherit ? 'currentColor' : okHex(c.hex) ? c.hex : '#000000'}"` + (c.op < 1 ? ` fill-opacity="${r2(c.op)}"` : '');
+  const t = X.title.trim();
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${fx} ${fy} ${fw} ${fh}" width="${fw}" height="${fh}"${t ? ` role="img" aria-label="${escX(t)}"` : ''}>${nl}` +
+    (t ? `<title>${escX(t)}</title>${nl}` : '') +
+    (bg.fill ? `<rect ${whole ? '' : `x="${fx}" y="${fy}" `}width="${fw}" height="${fh}" ${paint(bg.fill)}/>${nl}` : '') +
+    groups.map(g => `<path ${X.ids ? `id="shape-${g.id}" ` : ''}${paint(g.c)} fill-rule="evenodd" d="${g.d}"/>${nl}`).join('') + `</svg>${nl}`;
+}
+function renderSize() { if (!ready) return; const n = new Blob([svgText()]).size; $('xSize').textContent = n < 1024 ? `${n} bytes` : `${(n / 1024).toFixed(1)} KB`; }
+function syncExport() { $('xCrop').value = X.crop; $('xSquare').checked = X.square; $('xPad').value = X.pad; $('xTitle').value = X.title; $('xPrec').value = X.prec; $('xMin').checked = X.minify; $('xIds').checked = X.ids; }
+function exportChanged() { X.crop = $('xCrop').value; X.square = $('xSquare').checked; X.pad = Math.min(Math.max(+$('xPad').value || 0, 0), 50); X.title = $('xTitle').value; X.prec = +$('xPrec').value; X.minify = $('xMin').checked; X.ids = $('xIds').checked;
+  const i = +$('xInherit').value; X.inherit = i >= 0 ? palette[i] : null; saveLocal(); renderSize(); draw(); }
+for (const id of ['xCrop', 'xSquare', 'xPad', 'xTitle', 'xPrec', 'xMin', 'xIds', 'xInherit']) $(id).addEventListener('input', exportChanged);
+// stacking: move a shape (and what is cut out of or nested in it) past its nearest neighbour in paint order
+function restack(s, dir) {
+  const fam = new Set([s]); for (let grew = true; grew;) { grew = false; for (const q of shapes) if (!fam.has(q) && q.parent >= 0 && fam.has(shapes[q.parent])) { fam.add(q); grew = true; } }
+  const zs = [...new Set(shapes.filter(q => !fam.has(q)).map(q => q.z))].sort((a, b) => a - b);
+  const t = dir > 0 ? zs.find(z => z > s.z) : zs.filter(z => z < s.z).pop(); if (t == null) return false;
+  for (const q of fam) q.z = t + dir * 0.5;
+  const rank = [...new Set(shapes.map(q => q.z))].sort((a, b) => a - b); for (const q of shapes) q.z = rank.indexOf(q.z);
+  return true;
+}
+$('zUp').onclick = () => { if (sel && restack(sel, 1)) { if (!show.infill) { show.infill = true; show.diff = false; renderShow(); } changed(sel); } };
+$('zDown').onclick = () => { if (sel && restack(sel, -1)) { if (!show.infill) { show.infill = true; show.diff = false; renderShow(); } changed(sel); } };
+async function copyText(text, btn) { const old = btn.textContent; try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; } catch (e) { btn.textContent = 'Copy blocked'; } setTimeout(() => { btn.textContent = old; }, 1400); }
+$('cpSvg').onclick = e => copyText(svgText(), e.currentTarget);
+let dl = null;
+if (window.claude && window.claude.use) window.claude.use('downloads').then(x => { dl = x; }).catch(() => {});
+$('dlSvg').onclick = async () => {
+  const filename = `${D.stem} ${$('tPts').textContent}pts.svg`, text = svgText();
+  if (dl) { try { await dl.save({ filename, data: text }); } catch (e) {} return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' })); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+};
+$('cpSettings').onclick = e => copyText(JSON.stringify(settings(), null, 1), e.currentTarget);
+function loadWork(text) { const o = JSON.parse(text); if (!o || typeof o !== 'object') throw new Error('not a working file');
+  if (o.shapes != null && o.shapes !== shapes.length) throw new Error(`that file is for an image with ${o.shapes} shapes; this one has ${shapes.length}`);
+  applySettings(o, true); for (const q of shapes) if (q.built && !q.scanned) { q.scanBest(); q.place(); } saveLocal(); syncExport(); renderPalette(); totals(); renderSel(); renderList(); draw(); }
+$('svWork').onclick = async () => { const filename = `${D.stem} smoothtrace.json`, text = JSON.stringify(settings(), null, 1);
+  if (dl) { try { await dl.save({ filename, data: text }); } catch (e) {} return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); };
+$('opWork').onclick = () => { if (ready) $('workFile').click(); };
+$('workFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const note = $('workNote');
+  try { loadWork(await f.text()); note.textContent = `Opened ${f.name}`; } catch (err) { note.textContent = `Could not open ${f.name}: ${err.message}`; } };
+$('ldSettings').onclick = e => { const b = e.currentTarget;
+  try { applySettings(JSON.parse($('settingsBox').value), true); for (const q of shapes) if (!q.scanned) { q.scanBest(); q.place(); } saveLocal(); syncExport(); renderPalette(); totals(); renderSel(); renderList(); draw(); b.textContent = 'Loaded'; }
+  catch (err) { b.textContent = 'Not valid settings'; }
+  setTimeout(() => { b.textContent = 'Load pasted settings'; }, 1500); };
+
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'TEXTAREA'].includes(e.target.tagName) || !ready) return;
+  if (e.key === 'ArrowRight') { stepSel(1); return; } if (e.key === 'ArrowLeft') { stepSel(-1); return; }
+  if (e.key === 'Escape' && selBg) { select(null); return; }
+  if (!sel) return;
+  if (e.key === '+' || e.key === '=') setK(sel.k + 1);
+  if (e.key === '-') setK(sel.k - 1);
+  if (e.key === 'Escape') { if (pinMode) $('pinMode').click(); else select(null); }
+});
+
+// ================= start: fit every shape, a few per frame =================
+$('srcline').textContent = `${D.source} · ${shapes.length} shapes, each fitted on its own`;
+$('noiseNote').textContent = `Best fit is the fewest points at which adding more stops helping: no miss over ${(SETTLE * NOISE).toFixed(1)}px (${SETTLE}× this image's noise floor, the ${NOISE.toFixed(2)}px of edge roughness measured from the source), or within ${Math.round((NEAR - 1) * 100)}% of the lowest the shape reaches.`;
+let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+if (saved && saved.pins) for (const s of shapes) { const p = saved.pins[s.i + 1]; if (p) s.pins = new Set(p.map(v => ((v % s.n) + s.n) % s.n)); }
+if (saved && saved.corners) for (const s of shapes) s.cst = cornerStates(s, saved.corners[s.i + 1]);
+renderShow(); renderPalette(); renderSel();
+let fitted = false;
+const ro = new ResizeObserver(() => { resize(); if (!fitted && stage.clientWidth > 0) { fitted = true; fitView(); } draw(); }); ro.observe(stage);
+ink.onload = () => draw();
+// grayscale source: luminance, softened so new colors and the outline stand out over it
+srcImg.onload = () => {
+  const c = document.createElement('canvas'); c.width = srcImg.naturalWidth; c.height = srcImg.naturalHeight;
+  const g = c.getContext('2d'); g.drawImage(srcImg, 0, 0); const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) { const v = 105 + (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) * 0.55; d[i] = d[i + 1] = d[i + 2] = v; }
+  g.putImageData(im, 0, 0); grayImg = c; draw();
+};
+srcImg.src = D.src;
+try { $('liveChk').checked = localStorage.getItem('smoothtrace:live') !== '0'; } catch (e) {}
+$('liveChk').onchange = () => { try { localStorage.setItem('smoothtrace:live', $('liveChk').checked ? '1' : '0'); } catch (e) {} if (fitting) draw(); };
+// Fit shapes in slices so the page stays responsive: build each one's table of pieces, solve it, then
+// settle its best fit. With "show it live" on, each shape is drawn as soon as it is done.
+function fitShapes(todo, then) {
+  todo = todo.slice().sort((a, b) => a.n - b.n);
+  const wOf = s => Math.pow(s.n, 1.6), total = todo.reduce((a, s) => a + wOf(s), 0) || 1, t0 = performance.now(); let doneW = 0, qi = 0, gen = null, stop = false;
+  fitting = true; $('busy').style.display = ''; $('busyStop').onclick = () => { stop = true; };
+  const finish = () => {
+    if (active && !active.scanned && active.built) { active.scanBest(); }
+    for (const s of todo) if (!s.built) { s.hidden = true; s.why = 'unfit'; }      // stopped before reaching it
+    fitting = false; active = null; $('busy').style.display = 'none'; for (const s of shapes) { if (s.built) s.place(); s.cache = null; } then(); };
+  const step = () => {
+    const t = performance.now();
+    while (!stop && qi < todo.length && performance.now() - t < 40) {
+      const s = todo[qi]; active = s;
+      if (!s.built || gen) { if (!gen) gen = s.buildGen(); if (gen.next().done) gen = null; continue; }
+      s.scanBest(); s.place(); doneW += wOf(s); qi++; active = null;
+    }
+    if (stop || qi >= todo.length) { finish(); return; }
+    const part = active ? wOf(active) * (active.built ? 0.95 : 0.9 * active.prog) : 0, frac = Math.min(Math.max((doneW + part) / total, 0.01), 0.99);
+    const left = (performance.now() - t0) * (1 - frac) / frac / 1000;
+    $('busyText').textContent = `Fitting shape ${Math.min(qi + 1, todo.length)} of ${todo.length} · about ${Math.max(1, Math.round(left))} s left`;
+    if ($('liveChk').checked) draw();
+    setTimeout(step, 0);
+  }; step();
+}
+function work() {
+  fitShapes(shapes, () => { if (saved) applySettings(saved, true); for (const q of shapes) if (q.built && !q.scanned) { q.scanBest(); q.place(); }
+    ready = true; syncExport(); renderPalette(); totals(); renderList(); renderSel(); draw(); window.__ready = true; });
+}
+setTimeout(work, 30);
+}
+</script>
+</body>
+</html>

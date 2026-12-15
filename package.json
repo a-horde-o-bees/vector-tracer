@@ -1,0 +1,25 @@
+{
+  "name": "smoothtrace",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Trace raster logos into smooth, low-point SVG outlines, in the browser",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@dnd-kit/abstract": "0.5.3",
+    "@dnd-kit/dom": "0.5.3",
+    "dockview-core": "8.11.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "overrides": {
+    "@dnd-kit/abstract": "0.5.3",
+    "@dnd-kit/collision": "0.5.3",
+    "@dnd-kit/geometry": "0.5.3",
+    "@dnd-kit/state": "0.5.3"
+  }
+}
