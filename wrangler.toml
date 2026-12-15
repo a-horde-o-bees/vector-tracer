@@ -3,11 +3,10 @@
 # a Preview at <branch>-vector-tracer.<subdomain>.workers.dev to try before merging. That is enough because the app
 # keeps nothing on a server: there is no per-user data for a preview to share with or spoil for the live site.
 #
-# Not released yet, so there is no custom domain. At release add
-#   routes = [{ pattern = "vector-tracer.ahordeobees.com", custom_domain = true }]
-# and Cloudflare makes its DNS record and certificate on the next deploy of main.
+# The address is a Custom Domain: Cloudflare makes its DNS record and certificate when main is deployed.
 name = "vector-tracer"
 compatibility_date = "2026-09-01"
+routes = [{ pattern = "vectortracer.ahordeobees.com", custom_domain = true }]
 
 [assets]
 directory = "./dist"

@@ -184,8 +184,9 @@ It is served by Cloudflare Workers as static files with no Worker script (`wrang
 branch makes a Preview at `<branch>-vector-tracer.<subdomain>.workers.dev` to try first. Previews are enough because
 nothing is stored on a server: a preview cannot share or spoil anyone's data on the live site.
 
-Not released yet: the Worker has no custom domain. At release, `vector-tracer.ahordeobees.com` goes into
-`wrangler.toml` as a route (the line is there, commented) and is live after the next deploy of `main`.
+The address is https://vectortracer.ahordeobees.com, a Custom Domain named under `routes` in `wrangler.toml`;
+Cloudflare made its DNS record and certificate on the first deploy. GitHub Actions (`.github/workflows/checks.yml`)
+runs the Node tests, the build and the browser tests on every push to any branch.
 
 ## Command line
 
@@ -216,6 +217,8 @@ python3 test/browser/ui_test.py      # the built page in headless Chrome (Python
 `node --test` does not need `node_modules`: the tracer, fitter, SVG writer, working files and command line use no
 library (a test walks their imports to check), and the two build tests skip themselves, saying why, when esbuild is
 not installed.
+
+`.github/workflows/checks.yml` runs both on every push.
 
 The Node tests check the tracer against the retired Python tracer, which is kept in `reference/` only as
 the oracle: the OpenCV pieces on random inputs, PNG decoding, every traced shape of the three test

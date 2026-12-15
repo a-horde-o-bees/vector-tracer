@@ -1,0 +1,52 @@
+# The tests, on every push to any branch and on pull requests, so a mistake shows on the working branch before it
+# reaches main. Cloudflare runs the Node tests again before it deploys main (see Host in README.md), so a red main
+# is never published; the browser tests run only here.
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    name: Node tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test
+      - run: node build.mjs
+
+  browser:
+    name: Browser tests (the built page in headless Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: node build.mjs && node build.mjs --image test/images/cat.png --out dist/cat.html && node build.mjs --image test/images/bee.png --out dist/bee.html
+      # the Python client only: the test drives the runner's own Chrome (/usr/bin/google-chrome)
+      - run: pip install playwright==1.63.0
+      - run: python3 test/browser/ui_test.py
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-screenshots
+          path: /tmp/vector-tracer-ui/
+          if-no-files-found: ignore
