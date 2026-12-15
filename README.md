@@ -178,17 +178,14 @@ During development, rebuild after a change (`node build.mjs` takes well under a 
 `dist/` is a static site: upload its files anywhere that serves HTML. There is no server side and the
 page makes no requests.
 
-It is served by Cloudflare Workers as static files with no Worker script (`wrangler.toml`), as two Workers:
+It is served by Cloudflare Workers as static files with no Worker script (`wrangler.toml`), as one Worker,
+`vector-tracer`, like Time Alive and Hourglass Timer. Workers Builds is connected to this repository with build command
+`npm ci && npm test && npm run build` (a failing test stops the build). A push to `main` deploys; a push to any other
+branch makes a Preview at `<branch>-vector-tracer.<subdomain>.workers.dev` to try first. Previews are enough because
+nothing is stored on a server: a preview cannot share or spoil anyone's data on the live site.
 
-| branch | Worker | address |
-|---|---|---|
-| `dev` | `vector-tracer-dev` | https://dev.vectortracer.ahordeobees.com |
-| `main` | `vector-tracer-prod` | https://vectortracer.ahordeobees.com |
-
-Each has a Workers Builds trigger on this repository: build command `npm ci && npm test && npm run build`, deploy
-command `npx wrangler deploy --env dev` (or `--env prod`). A push to the branch tests, builds and deploys it; a failing
-test stops the deploy. Each address is a Custom Domain, made with its DNS record and certificate on the first deploy.
-Always deploy with `--env`: without it Wrangler would make a third Worker named vector-tracer.
+Not released yet: the Worker has no custom domain. At release, `vector-tracer.ahordeobees.com` goes into
+`wrangler.toml` as a route (the line is there, commented) and is live after the next deploy of `main`.
 
 ## Command line
 

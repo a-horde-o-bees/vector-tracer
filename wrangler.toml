@@ -1,21 +1,13 @@
 # Vector Tracer on Cloudflare Workers: a static site with no Worker script. `npm run build` makes it in dist/.
-# Two Workers, as mind-meld has, each fed by a Workers Builds trigger on this repository:
-#   the dev branch  -> npx wrangler deploy --env dev   -> vector-tracer-dev  at https://dev.vectortracer.ahordeobees.com
-#   the main branch -> npx wrangler deploy --env prod  -> vector-tracer-prod at https://vectortracer.ahordeobees.com
-# Each address is a Custom Domain: Cloudflare makes its DNS record and certificate on the first deploy.
-# Deploy with --env every time; without it Wrangler would make a third Worker called vector-tracer.
-compatibility_date = "2026-09-01"
+# One Worker, as Time Alive and Hourglass Timer have. Workers Builds deploys the main branch; every other branch gets
+# a Preview at <branch>-vector-tracer.<subdomain>.workers.dev to try before merging. That is enough because the app
+# keeps nothing on a server: there is no per-user data for a preview to share with or spoil for the live site.
+#
+# Not released yet, so there is no custom domain. At release add
+#   routes = [{ pattern = "vector-tracer.ahordeobees.com", custom_domain = true }]
+# and Cloudflare makes its DNS record and certificate on the next deploy of main.
 name = "vector-tracer"
+compatibility_date = "2026-09-01"
 
 [assets]
 directory = "./dist"
-
-[env.dev]
-name = "vector-tracer-dev"
-routes = [{ pattern = "dev.vectortracer.ahordeobees.com", custom_domain = true }]
-workers_dev = false
-
-[env.prod]
-name = "vector-tracer-prod"
-routes = [{ pattern = "vectortracer.ahordeobees.com", custom_domain = true }]
-workers_dev = false
