@@ -1,0 +1,21 @@
+# Vector Tracer on Cloudflare Workers: a static site with no Worker script. `npm run build` makes it in dist/.
+# Two Workers, as mind-meld has, each fed by a Workers Builds trigger on this repository:
+#   the dev branch  -> npx wrangler deploy --env dev   -> vector-tracer-dev  at https://dev.vectortracer.ahordeobees.com
+#   the main branch -> npx wrangler deploy --env prod  -> vector-tracer-prod at https://vectortracer.ahordeobees.com
+# Each address is a Custom Domain: Cloudflare makes its DNS record and certificate on the first deploy.
+# Deploy with --env every time; without it Wrangler would make a third Worker called vector-tracer.
+compatibility_date = "2026-09-01"
+name = "vector-tracer"
+
+[assets]
+directory = "./dist"
+
+[env.dev]
+name = "vector-tracer-dev"
+routes = [{ pattern = "dev.vectortracer.ahordeobees.com", custom_domain = true }]
+workers_dev = false
+
+[env.prod]
+name = "vector-tracer-prod"
+routes = [{ pattern = "vectortracer.ahordeobees.com", custom_domain = true }]
+workers_dev = false

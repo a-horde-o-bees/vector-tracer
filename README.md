@@ -178,6 +178,18 @@ During development, rebuild after a change (`node build.mjs` takes well under a 
 `dist/` is a static site: upload its files anywhere that serves HTML. There is no server side and the
 page makes no requests.
 
+It is served by Cloudflare Workers as static files with no Worker script (`wrangler.toml`), as two Workers:
+
+| branch | Worker | address |
+|---|---|---|
+| `dev` | `vector-tracer-dev` | https://dev.vectortracer.ahordeobees.com |
+| `main` | `vector-tracer-prod` | https://vectortracer.ahordeobees.com |
+
+Each has a Workers Builds trigger on this repository: build command `npm ci && npm test && npm run build`, deploy
+command `npx wrangler deploy --env dev` (or `--env prod`). A push to the branch tests, builds and deploys it; a failing
+test stops the deploy. Each address is a Custom Domain, made with its DNS record and certificate on the first deploy.
+Always deploy with `--env`: without it Wrangler would make a third Worker named vector-tracer.
+
 ## Command line
 
 ```
