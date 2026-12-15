@@ -13,7 +13,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); FX = os.path.join(ROOT, 'test', 'fixtures')
 sys.path.insert(0, HERE)
-from smoothtrace import core, explore, planar   # noqa: E402
+from vector_tracer import core, explore, planar   # noqa: E402
 
 IMAGES = {'cat': 'No-Kill Cat Collective logo: shape fitting', 'bee': 'Bee icon: shape fitting', 'shapes': 'Test shapes: shape fitting'}
 img = lambda name: os.path.join(ROOT, 'test', 'images', name + '.png')
@@ -91,7 +91,7 @@ def opencv_cases():
 
 
 async def old_page_svgs(pages):
-    """The old explorer page (reference/smoothtrace/explorer.html), driven in headless Chrome: its SVG with every
+    """The old explorer page (reference/vector_tracer/explorer.html), driven in headless Chrome: its SVG with every
     shape at best fit, and its SVG after opening an older choices-only working file."""
     from playwright.async_api import async_playwright
     tmp = tempfile.mkdtemp()

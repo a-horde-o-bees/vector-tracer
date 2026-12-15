@@ -1,5 +1,5 @@
 // Cut an image with several flat colors into regions that share their boundaries (port of
-// reference/smoothtrace/planar.py). Not used by the page yet: it is the start of the regions model.
+// reference/vector_tracer/planar.py). Not used by the page yet: it is the start of the regions model.
 //
 // Nothing is combined here. Every connected area of one color is a region, and the image is a map:
 //   regions  - connected areas of one color (the one covering most of the image border is the background)

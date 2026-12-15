@@ -1,16 +1,16 @@
-"""smoothtrace: trace a raster logo into smooth vector outlines.
+"""vector_tracer: trace a raster logo into smooth vector outlines.
 
-  smoothtrace explore logo.png                    -> "logo explorer.html"
-  smoothtrace export logo.png                     -> SVG, each shape at its own best fit
-  smoothtrace export logo.png --settings s.json   -> SVG with choices saved from the explorer
-  smoothtrace shapes logo.png                     -> noise floor and each shape's best fit
+  python3 -m vector_tracer explore logo.png                    -> "logo explorer.html"
+  python3 -m vector_tracer export logo.png                     -> SVG, each shape at its own best fit
+  python3 -m vector_tracer export logo.png --settings s.json   -> SVG with choices saved from the explorer
+  python3 -m vector_tracer shapes logo.png                     -> noise floor and each shape's best fit
 """
 import argparse, json, os, sys
 from . import core, sweep
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog='smoothtrace', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(prog='vector_tracer', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
     for name in ('explore', 'export', 'shapes'):
         p = sub.add_parser(name)

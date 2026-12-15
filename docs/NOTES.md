@@ -1,6 +1,6 @@
 # Notes for the next engineer
 
-smoothtrace used to be a Python tracer that wrote one explorer page per image, with the fitter in the
+Vector Tracer used to be a Python tracer that wrote one explorer page per image, with the fitter in the
 page. It is now all JavaScript: the page opens any image, traces it, fits it and exports it in the
 browser. The Python package lives on in `reference/` only as the oracle the tests compare against.
 
@@ -35,7 +35,7 @@ Page data `D` (ink): `w, h` (cropped canvas, source px), `palette` ('#rrggbb'), 
 -1), `step` (0.5), `noise` (noise floor, px), `shapes[]`: `p` (samples, px x100, x,y interleaved),
 `c` (corner sample indices), `cand` (candidate indices), `parent`, `fill`, `hidden` ('small' or ''),
 `z`, `ell` (circle/ellipse or null), `lines` ([start, end, dx, dy]), `j` (corners as crossings, fields as
-in `reference/smoothtrace/explore.py _junction`). The JS trace adds `crop`, `rgba` and `ink` for drawing.
+in `reference/vector_tracer/explore.py _junction`). The JS trace adds `crop`, `rgba` and `ink` for drawing.
 `trace()` still has the old stacked path for several colors (`loadRegions`); the page no longer uses it, but
 the tests (fixtures from the Python reference) and `cli.mjs --stacked` do.
 
@@ -354,9 +354,9 @@ the worker and every Node test and fails on any package import, so `node --test`
   no popout windows: never called). The artwork's group has its header hidden and `locked = true` (splits around it
   only, never a tab in it) and a minimum of 40% of the dock each way (`setConstraints` with functions), so it stays
   the largest. Delete or Backspace on a tab (dockview's close keys) is swallowed; if a panel were removed anyway the
-  starting layout is rebuilt. The layout is saved on every change as `api.toJSON()` in `smoothtrace:layout` and
+  starting layout is rebuilt. The layout is saved on every change as `api.toJSON()` in `vector-tracer:layout` and
   restored with `fromJSON` (a layout that does not hold exactly the four panels, or fails to load, is dropped).
-  Without one, the old `smoothtrace:panel` anchor (right, left, bottom) picks the side of the starting layout once,
+  Without one, the old `vector-tracer:panel` anchor (right, left, bottom) picks the side of the starting layout once,
   and is removed. Under 700 px wide (`NARROW`) the layout is built fixed (artwork over the panels' tabs) with
   `disableDnd`, and nothing is saved; going wide again restores the saved layout. Tabs are dockview's: `role=tab`,
   roving tabindex, arrow keys, Enter. dockview's mouse drags are HTML5 drag and drop (`dndStrategy` 'auto'; touch and
@@ -419,7 +419,7 @@ Pins are gone from the page. Files that have them still open: the pins are left 
 
 Version 2 (ink images): the choices as before (`image`, `shapes`, `offset`, `pins` (no longer written), `corners`,
 `background`, `hidden`, `curves`, `colors`, `opacity`, `fill`, `order`, `export`) plus
-`format: "smoothtrace working file"`, `version: 2` and `imageFile: { name, type, data (base64 of the
+`format: "vector-tracer working file"`, `version: 2` and `imageFile: { name, type, data (base64 of the
 original file bytes) }`. Opening one needs nothing else. Both versions keep the image export settings in `export.raster` (`{ format, w, h, match,
 margin, solid, bg, quality }`, see `src/raster.js`); a file without them gets the defaults, and the version numbers
 did not change (an older page ignores the key). A file without `imageFile` (the old format, also
@@ -435,8 +435,8 @@ shown at the moment too, so hiding and showing again brings them back. A version
 image (the old stacked shapes) cannot map onto regions: its colors (when the palette has the same size) and
 export options apply, and the page says what was not carried over.
 
-The browser keeps choices per image in `localStorage` under `smoothtrace:<hash of the decoded pixels>` (ink) or
-`smoothtrace:r:<hash>` (regions); the image itself is never stored there.
+The browser keeps choices per image in `localStorage` under `vector-tracer:<hash of the decoded pixels>` (ink) or
+`vector-tracer:r:<hash>` (regions); the image itself is never stored there.
 
 ## Tests
 
@@ -474,7 +474,7 @@ The browser keeps choices per image in `localStorage` under `smoothtrace:<hash o
   checks after each that the canvas is sharp, Fit centres the image and a click still selects; `--no-shots` skips the
   36 screenshots of every tab of the cat and the bee, light and dark, desktop, phone and panels at the bottom; the
   few of docking, a layer drag in progress, the nested cut-outs and the opacity number are always taken).
-  Screenshots land in `/tmp/smoothtrace-ui/`. Touch drags and pinches are synthetic PointerEvents
+  Screenshots land in `/tmp/vector-tracer-ui/`. Touch drags and pinches are synthetic PointerEvents
   (`pointerType: 'touch'`, `isPrimary` for the first finger, which dnd-kit requires) dispatched in the page; a
   layer's touch drag waits 300 ms after the finger goes down (the hold). A trackpad pinch is a WheelEvent with
   `ctrlKey`. Panel tabs are dragged with the real mouse (Chrome runs dockview's HTML5 drag and drop under

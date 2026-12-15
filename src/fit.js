@@ -1,6 +1,6 @@
 // The fitter: for each shape, its best fit, and the best outline with any other count on demand.
 // The piece fit, candidates, corners as crossings and refinement came unchanged from the original explorer page
-// (whose arithmetic was verified identical to the Python reference, reference/smoothtrace/core.py ShapeFit); do
+// (whose arithmetic was verified identical to the Python reference, reference/vector_tracer/core.py ShapeFit); do
 // not change their arithmetic. The best-fit rule and how the table of pieces is built changed (see buildGen):
 // the table now only holds pieces within the tolerance, so fitting does a fraction of the work it did.
 //

@@ -2,13 +2,13 @@
 // The artwork is the main area: it has no tab, nothing can be dropped into it as a tab, and it keeps at least
 // 40% of the width and height. The panels start as three tabs in one group on the right (as the page looked before
 // it used dockview); a tab can be dragged to the left, the bottom, beside another panel or between them, and the
-// dividers resize. The arrangement is kept in the browser (smoothtrace:layout); "Reset layout" puts it back. Panels
+// dividers resize. The arrangement is kept in the browser (vector-tracer:layout); "Reset layout" puts it back. Panels
 // cannot be closed (no close button, Delete on a tab does nothing) and there are no floating windows. On a narrow
 // screen (under 700 px) the arrangement is fixed: the artwork on top, the panels as tabs below, no docking.
 import { createDockview } from 'dockview-core';
 
 export const NARROW = 700;
-const KEY = 'smoothtrace:layout', OLD_KEY = 'smoothtrace:panel';
+const KEY = 'vector-tracer:layout', OLD_KEY = 'vector-tracer:panel';
 const PANELS = [['source', 'Source'], ['shapes', 'Shapes'], ['export', 'Export']];
 const IDS = ['art', ...PANELS.map(p => p[0])];
 const THEME = { name: 'svgtracer', className: 'dv-theme-app', colorScheme: 'light', dndOverlayMounting: 'absolute', dndPanelOverlay: 'group', dndTabIndicator: 'line', tabGroupIndicator: 'none', tabAnimation: 'none' };

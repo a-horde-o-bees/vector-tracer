@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// smoothtrace on the command line: the same modules as the page, run in Node (no dependencies).
+// Vector Tracer on the command line: the same modules as the page, run in Node (no dependencies).
 //
 //   node cli.mjs export logo.png                      SVG, every shape at its own best fit
 //   node cli.mjs export "logo Vector Tracer.json"        SVG from a working file saved in the page (image inside)

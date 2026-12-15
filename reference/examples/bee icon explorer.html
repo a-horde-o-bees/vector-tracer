@@ -514,7 +514,7 @@ function detectedColors() { palette = D.palette.map(hex => ({ hex, op: 1 })); X.
   bg.fill = D.background >= 0 ? palette[D.background] : null; }
 detectedColors();
 let sel = null, selBg = false, pinMode = false, ready = false, fitting = false, active = null;
-const KEY = `smoothtrace:${D.stem}:${shapes.length}:${shapes.reduce((a, s) => a + s.n, 0)}`;
+const KEY = `vector-tracer:${D.stem}:${shapes.length}:${shapes.reduce((a, s) => a + s.n, 0)}`;
 function settings() {
   const out = { image: D.source, shapes: shapes.length, offset: {}, pins: {}, corners: {}, background: bg.fill ? palette.indexOf(bg.fill) : null, hidden: shapes.filter(s => s.hidden).map(s => s.i + 1),
     curves: shapes.filter(s => s.ell && !s.useEll).map(s => s.i + 1),
@@ -886,7 +886,7 @@ $('cpSettings').onclick = e => copyText(JSON.stringify(settings(), null, 1), e.c
 function loadWork(text) { const o = JSON.parse(text); if (!o || typeof o !== 'object') throw new Error('not a working file');
   if (o.shapes != null && o.shapes !== shapes.length) throw new Error(`that file is for an image with ${o.shapes} shapes; this one has ${shapes.length}`);
   applySettings(o, true); for (const q of shapes) if (q.built && !q.scanned) { q.scanBest(); q.place(); } saveLocal(); syncExport(); renderPalette(); totals(); renderSel(); renderList(); draw(); }
-$('svWork').onclick = async () => { const filename = `${D.stem} smoothtrace.json`, text = JSON.stringify(settings(), null, 1);
+$('svWork').onclick = async () => { const filename = `${D.stem} Vector Tracer.json`, text = JSON.stringify(settings(), null, 1);
   if (dl) { try { await dl.save({ filename, data: text }); } catch (e) {} return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); };
 $('opWork').onclick = () => { if (ready) $('workFile').click(); };
@@ -925,8 +925,8 @@ srcImg.onload = () => {
   g.putImageData(im, 0, 0); grayImg = c; draw();
 };
 srcImg.src = D.src;
-try { $('liveChk').checked = localStorage.getItem('smoothtrace:live') !== '0'; } catch (e) {}
-$('liveChk').onchange = () => { try { localStorage.setItem('smoothtrace:live', $('liveChk').checked ? '1' : '0'); } catch (e) {} if (fitting) draw(); };
+try { $('liveChk').checked = localStorage.getItem('vector-tracer:live') !== '0'; } catch (e) {}
+$('liveChk').onchange = () => { try { localStorage.setItem('vector-tracer:live', $('liveChk').checked ? '1' : '0'); } catch (e) {} if (fitting) draw(); };
 // Fit shapes in slices so the page stays responsive: build each one's table of pieces, solve it, then
 // settle its best fit. With "show it live" on, each shape is drawn as soon as it is done.
 function fitShapes(todo, then) {

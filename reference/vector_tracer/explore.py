@@ -50,6 +50,6 @@ def page_data(src):
 def build_page(src, title=None):
     """The page fits the shapes itself, so building it needs only the traced outlines."""
     data = page_data(src)
-    tpl = files('smoothtrace').joinpath('explorer.html').read_text()
+    tpl = files('vector_tracer').joinpath('explorer.html').read_text()
     title = title or f'{data["stem"]}: shape fitting'
     return tpl.replace('__TITLE__', title).replace('__DATA__', json.dumps(data, separators=(',', ':'))), data

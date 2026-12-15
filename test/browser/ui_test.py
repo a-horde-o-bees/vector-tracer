@@ -21,14 +21,14 @@ each change, the fixed arrangement on a narrow screen, the old panel setting car
 dist/cat.html opens straight into the cat with workers running; dist/bee.html gives the same SVG as the command line.
 Fails on any page error. Screenshots of every tab (cat and bee, light and dark, desktop, phone, panels at the
 bottom), panels docked left and at the bottom, a layer drag in progress and the nested cut-outs go to
-/tmp/smoothtrace-ui/; timings are printed.
+/tmp/vector-tracer-ui/; timings are printed.
 """
 import asyncio, json, os, struct, subprocess, sys, tempfile, time
 from playwright.async_api import async_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHROME = sys.argv[sys.argv.index('--chrome') + 1] if '--chrome' in sys.argv else '/usr/bin/google-chrome'
-SHOTS = '/tmp/smoothtrace-ui'
+SHOTS = '/tmp/vector-tracer-ui'
 page_url = lambda name: 'file://' + os.path.join(ROOT, 'dist', name)
 failures = []
 WING = [2, 26, 4, 5, 7]   # the left wing of the bee: region numbers in the map
@@ -493,10 +493,10 @@ async def main():
         check(d5['groups'] == [['art'], ['source', 'shapes', 'export']] and d5['boxes']['source']['x'] >= sb['x'] + sb['width'] - 1, f"Reset layout puts the panels back on the right ({d5['groups']})")
         await canvas_ok(pg, 'after Reset layout')
         await pg.reload(); await pg.wait_for_timeout(300); check((await dockinfo(pg))['groups'] == d5['groups'], 'and that is kept too')
-        # the panel's side as the page kept it before (smoothtrace:panel) becomes the starting layout
-        await pg.evaluate("localStorage.removeItem('smoothtrace:layout'); localStorage.setItem('smoothtrace:panel', JSON.stringify({ anchor: 'bottom' }))"); await pg.reload(); await pg.wait_for_timeout(300)
+        # the panel's side as the page kept it before (vector-tracer:panel) becomes the starting layout
+        await pg.evaluate("localStorage.removeItem('vector-tracer:layout'); localStorage.setItem('vector-tracer:panel', JSON.stringify({ anchor: 'bottom' }))"); await pg.reload(); await pg.wait_for_timeout(300)
         d6 = await dockinfo(pg); sb = await pg.locator('#stage').bounding_box()
-        check(d6['boxes']['source']['y'] >= sb['y'] + sb['height'] - 1 and await pg.evaluate("localStorage.getItem('smoothtrace:panel')") is None, 'the old "panel at the bottom" setting opens with the panels at the bottom')
+        check(d6['boxes']['source']['y'] >= sb['y'] + sb['height'] - 1 and await pg.evaluate("localStorage.getItem('vector-tracer:panel')") is None, 'the old "panel at the bottom" setting opens with the panels at the bottom')
         await pg.click('#resetLayout'); await pg.wait_for_timeout(100)
         check(not errs, f'no page errors ({errs})')
 
@@ -719,7 +719,7 @@ async def main():
                     for size, vp, anchor in [('desktop', (1400, 900), 'right'), ('phone', (390, 844), 'bottom'), ('bottom', (1280, 900), 'bottom')]:
                         c2 = await b.new_context(viewport={'width': vp[0], 'height': vp[1]}, color_scheme=scheme, device_scale_factor=1 if size != 'phone' else 2)
                         q = await c2.new_page(); e3 = []; q.on('pageerror', lambda e: e3.append(str(e)))
-                        await q.goto(page_url(f'{name}.html')); await q.evaluate(f"localStorage.removeItem('smoothtrace:layout'); localStorage.setItem('smoothtrace:panel', JSON.stringify({{anchor: '{anchor}'}}))"); await q.reload(); await ready(q)
+                        await q.goto(page_url(f'{name}.html')); await q.evaluate(f"localStorage.removeItem('vector-tracer:layout'); localStorage.setItem('vector-tracer:panel', JSON.stringify({{anchor: '{anchor}'}}))"); await q.reload(); await ready(q)
                         for t in ['source', 'shapes', 'export']:
                             await q.click(f'#tab-{t}'); await q.wait_for_timeout(80)
                             if t == 'shapes': await q.click('#sPick'); await q.wait_for_timeout(80)

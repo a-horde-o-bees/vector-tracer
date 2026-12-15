@@ -1,4 +1,4 @@
-// Find shapes in an image with several flat colors, as stacked layers (port of reference/smoothtrace/regions.py).
+// Find shapes in an image with several flat colors, as stacked layers (port of reference/vector_tracer/regions.py).
 //   palette  - the image's flat colors, from pixels whose neighbourhood is uniform (so blended edge pixels
 //              do not invent colors); transparency counts as a color
 //   labels   - every pixel belongs to one palette color; an edge pixel also records which neighbouring

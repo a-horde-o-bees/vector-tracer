@@ -1,8 +1,6 @@
 # Vector Tracer
 
-The product name is **Vector Tracer**, set in one place (`src/name.js`; the build writes it
-into the page and the guide). The browser storage keys and the working file's format key keep the earlier working
-name, smoothtrace, so choices saved in the browser and working files saved before the rename still open.
+The product name is set in one place, `src/name.js`; the build writes it into the page and the guide.
 
 Turn a raster logo or icon into a clean SVG with as few points as each shape needs, and tune the
 result: per-shape point counts, corners, colors, joining regions into shapes, layer order and export options.

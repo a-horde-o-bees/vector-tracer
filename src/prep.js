@@ -7,7 +7,7 @@
 //   junctions          - corners as crossings of their two sides, sharp or rounded as measured
 //   shapeNoise         - edge roughness of one outline (the noise floor is the median over shapes)
 // Every function is pure: closed outlines as two Float64Arrays (x, y), no repeated end sample.
-// The arithmetic follows the Python reference (reference/smoothtrace/core.py) step by step so that the
+// The arithmetic follows the Python reference (reference/vector_tracer/core.py) step by step so that the
 // rounded results agree exactly.
 import { rint, npRound, pyRound, hypot, cube, npSum, npMean, npMedian, linspace, mod, fdiv } from './num.js';
 import { fitEllipse } from './trace/ellipse.js';
@@ -456,7 +456,7 @@ function fillet(bx_, by_, ax_, ay_, A, xa, B, xb, X, u, v, phi, rmax, ca, cb) {
   return [fine[j], err(fine[j], true)];
 }
 
-// Corners of one outline as crossings of their sides (see reference/smoothtrace/core.py junctions for the
+// Corners of one outline as crossings of their sides (see reference/vector_tracer/core.py junctions for the
 // fields). Positions are rounded as the reference rounds them.
 // open: the outline is an open stretch with fixed ends (no wrap-around): a corner whose sides or rounding would
 // need samples past either end is left as a plain corner. Closed outlines (open = false) are unchanged.

@@ -1,5 +1,5 @@
 // From pixels to traced, prepared outlines: the data the fitter and the page work from.
-// Port of load / _load_ink / _load_regions / _nest / _detect_colors / _finish in reference/smoothtrace/core.py.
+// Port of load / _load_ink / _load_regions / _nest / _detect_colors / _finish in reference/vector_tracer/core.py.
 //
 //   trace(rgba, width, height, options) is a generator: it yields now and then so a page can stay
 //   responsive, and returns the result. Run it to the end with runSync() where that does not matter.

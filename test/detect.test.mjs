@@ -134,7 +134,7 @@ test('working file and command line carry the settings', async () => {
   const T = await traced('bee', { ...detectDefaults(), fit: 3 }), want = svgRegions(fitRegions(T.R, { ...detectDefaults(), fit: 3 }));
   const bee = new Uint8Array(fs.readFileSync(imagePath('bee')));
   const B = createRegionModel(T.R, 'bee.png', { ...detectDefaults(), fit: 3 });
-  fs.writeFileSync(wf, JSON.stringify({ format: 'smoothtrace working file', version: 3, ...regionSettings(B), imageFile: { name: 'bee.png', type: 'image/png', data: toBase64(bee) } }));
+  fs.writeFileSync(wf, JSON.stringify({ format: 'vector-tracer working file', version: 3, ...regionSettings(B), imageFile: { name: 'bee.png', type: 'image/png', data: toBase64(bee) } }));
   const run = (...a) => { const o = path.join(dir, `${a.length}.svg`); execFileSync(process.execPath, [cli, 'export', ...a, '-o', o], { stdio: 'pipe' }); return fs.readFileSync(o, 'utf8'); };
   assert.equal(run(wf), want, 'from the working file');
   assert.equal(run(imagePath('bee'), '--fit-tolerance', '3'), want, 'as an option');

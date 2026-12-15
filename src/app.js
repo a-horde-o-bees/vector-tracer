@@ -92,7 +92,7 @@ async function openImage(file, saved) {
   setBusy('Tracing the image…');
   // the detection settings: from the working file, or kept in the browser for this image, or the defaults
   const hash = pixelHash(px.rgba, px.w, px.h);
-  let kept = null; if (!saved) { try { kept = JSON.parse(localStorage.getItem(`smoothtrace:${hash}`) || localStorage.getItem(`smoothtrace:r:${hash}`) || 'null'); } catch (e) {} }
+  let kept = null; if (!saved) { try { kept = JSON.parse(localStorage.getItem(`vector-tracer:${hash}`) || localStorage.getItem(`vector-tracer:r:${hash}`) || 'null'); } catch (e) {} }
   want = readDetect((saved || kept || {}).detect); cancelTrace();
   const detect = { ...want };
   const t0 = performance.now(), gen = traceImage(px.rgba, px.w, px.h, traceOptions(detect));
@@ -137,7 +137,7 @@ function start(T, saved, detect, old = null) {
   if (old && oldRM !== RM) old = null;
   if (RM) {
     M = createRegionModel(T.R, img.name, detect); shapes = M.objects;
-    KEY = `smoothtrace:r:${img.hash}`;
+    KEY = `vector-tracer:r:${img.hash}`;
     if (old) dnote = carryRegions(old, M);
     else {
       if (!saved) { try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {} }
@@ -147,7 +147,7 @@ function start(T, saved, detect, old = null) {
   } else {
     M = createModel(T.D, img.name, detect); shapes = M.shapes;
     for (const s of shapes) { const p = new Path2D(); p.moveTo(s.x[0], s.y[0]); for (let k = 1; k < s.n; k++) p.lineTo(s.x[k], s.y[k]); p.closePath(); s.dense = p; }   // the traced outline, for drawing and picking
-    KEY = `smoothtrace:${img.hash}`;
+    KEY = `vector-tracer:${img.hash}`;
     if (old) dnote = carryInk(old, M);
     else {
       if (!saved) { try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {} }
@@ -1212,8 +1212,8 @@ document.addEventListener('keydown', e => {
   if (f && (e.key === '+' || e.key === '=')) setK(f.k + 1);
   if (f && e.key === '-') setK(f.k - 1);
 });
-try { $('liveChk').checked = localStorage.getItem('smoothtrace:live') !== '0'; } catch (e) {}
-$('liveChk').onchange = () => { try { localStorage.setItem('smoothtrace:live', $('liveChk').checked ? '1' : '0'); } catch (e) {} if (fitting) draw(); };
+try { $('liveChk').checked = localStorage.getItem('vector-tracer:live') !== '0'; } catch (e) {}
+$('liveChk').onchange = () => { try { localStorage.setItem('vector-tracer:live', $('liveChk').checked ? '1' : '0'); } catch (e) {} if (fitting) draw(); };
 
 // ---- hooks for tests
 window.__outlinePoint = () => { if (!sel) return null; if (RM) { const f = (selLine || objLines(sel)[0]).f, k = Math.floor(f.n / 2); return [f.x[k] * view.s + view.x, f.y[k] * view.s + view.y]; } return [sel.x[0] * view.s + view.x, sel.y[0] * view.s + view.y]; };   // a point on the selected outline, screen px

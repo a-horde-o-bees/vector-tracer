@@ -92,7 +92,7 @@ export function settle(s) { if (s.built && s.want != null) { s.lower(); s.place(
 export const svgOf = M => svgText({ shapes: M.shapes, bg: M.bg, X: M.X, w: M.D.w, h: M.D.h });
 
 // ---- the working file: the image (embedded) plus every choice
-export const WORK_FORMAT = 'smoothtrace working file';
+export const WORK_FORMAT = 'vector-tracer working file';
 export function workingFile(M, image) {
   return { format: WORK_FORMAT, version: 2, ...settings(M), imageFile: { name: image.name, type: image.type, data: image.base64 } };
 }
