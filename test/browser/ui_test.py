@@ -143,15 +143,15 @@ async def pixels(pg, path):   # a saved image decoded in the page: size, file ty
 
 async def export_groups(pg):
     await tab(pg, 'export')
-    t = await group_titles(pg, 'export'); check(t == ['SVG Tracer file', 'Canvas', 'SVG export', 'Image export'], f'Export groups in order ({t})')
+    t = await group_titles(pg, 'export'); check(t == ['Vector Tracer file', 'Canvas', 'SVG export', 'Image export'], f'Export groups in order ({t})')
     for g, btn in [('workGroup', 'svWork'), ('svgGroup', 'dlSvg'), ('svgGroup', 'cpSvg'), ('imageGroup', 'dlImg')]:
         check(await at_bottom(pg, g, btn), f'{btn} at the bottom of {g}')
     check(await pg.is_visible('#tPts') and await pg.evaluate("document.getElementById('svgGroup').contains(document.getElementById('tPts'))"), 'the point total is in SVG export')
     for c in ['xCrop', 'xPad', 'xSquare']: check(await pg.evaluate(f"document.getElementById('canvasGroup').contains(document.getElementById('{c}'))"), f'{c} is in Canvas')
     await tab(pg, 'source')
-    t = await group_titles(pg, 'source'); check(t == ['SVG Tracer file', 'Image', 'Show', 'Detection'], f'Source groups in order ({t})')
-    check(await at_bottom(pg, 'srcImageGroup', 'openImage') and await pg.evaluate("document.getElementById('srcWorkGroup').contains(document.getElementById('openWork'))"), 'Open image under Image, Open working file under the SVG Tracer file')
-    check(await pg.inner_text('#title') == 'cat.png' and (await pg.title()).endswith(': SVG Tracer'), f'the page title names the app ({await pg.title()})')
+    t = await group_titles(pg, 'source'); check(t == ['Vector Tracer file', 'Image', 'Show', 'Detection'], f'Source groups in order ({t})')
+    check(await at_bottom(pg, 'srcImageGroup', 'openImage') and await pg.evaluate("document.getElementById('srcWorkGroup').contains(document.getElementById('openWork'))"), 'Open image under Image, Open working file under the Vector Tracer file')
+    check(await pg.inner_text('#title') == 'cat.png' and (await pg.title()).endswith(': Vector Tracer'), f'the page title names the app ({await pg.title()})')
     await tab(pg, 'export')
 
 
@@ -410,7 +410,7 @@ async def main():
         rs = {k: v for k, v in (await pg.evaluate('window.__raster()')).items() if k not in ('at', 'W', 'H')}
         check(rs['format'] == 'webp' and rs['w'] == 500 and rs['margin'] == 5 and rs['quality'] == 70 and rs['solid'] and rs['bg'] == '#336699', f'image settings set ({rs})')
         svg_cat = await pg.evaluate('window.__svg()'); work = await download(pg, '#svWork')
-        check(os.path.basename(work).endswith(' SVG Tracer.json'), f'the working file is named for the app ({os.path.basename(work)})')
+        check(os.path.basename(work).endswith(' Vector Tracer.json'), f'the working file is named for the app ({os.path.basename(work)})')
         await pg.evaluate('localStorage.clear()'); await pg.reload()
         async with pg.expect_file_chooser() as fc: await pg.click('#openWork')
         await (await fc.value).set_files(work); await ready(pg)

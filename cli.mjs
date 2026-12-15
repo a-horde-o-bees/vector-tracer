@@ -2,7 +2,7 @@
 // smoothtrace on the command line: the same modules as the page, run in Node (no dependencies).
 //
 //   node cli.mjs export logo.png                      SVG, every shape at its own best fit
-//   node cli.mjs export "logo SVG Tracer.json"        SVG from a working file saved in the page (image inside)
+//   node cli.mjs export "logo Vector Tracer.json"        SVG from a working file saved in the page (image inside)
 //   node cli.mjs export logo.png --settings work.json SVG from an older working file (choices only)
 //   node cli.mjs shapes logo.png                      noise floor and each shape's best fit
 //

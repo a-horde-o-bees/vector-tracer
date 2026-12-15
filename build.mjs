@@ -4,7 +4,7 @@
 //
 //   node build.mjs                                      -> dist/index.html (opens empty)
 //   node build.mjs --image logo.png --out dist/logo.html  opens straight into that image
-//   node build.mjs --work "logo SVG Tracer.json" --out dist/logo.html
+//   node build.mjs --work "logo Vector Tracer.json" --out dist/logo.html
 //                                                        ...into a working file (its image and choices)
 //   --image and --work together: that image, with the working file's choices.
 // The guide (src/guide.html) is written next to the output as guide.html, and is also carried inside the page.

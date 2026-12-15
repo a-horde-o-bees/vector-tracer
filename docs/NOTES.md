@@ -315,7 +315,7 @@ the canvas (drawing, picking, pointers); the panel; the Shapes tab; the Export t
   (more gain than the scroll wheel); Safari's `gesture*` events are handled too.
 - **Guide.** The Guide link opens `guide.html` in a new tab; a single-file build opens its embedded copy from a
   Blob; if `window.open` returns nothing, the guide shows in a dialog (an iframe).
-- **Groups.** Source: SVG Tracer file (Open working file, `workNote`), Image, Show, Detection. Export: SVG Tracer
+- **Groups.** Source: Vector Tracer file (Open working file, `workNote`), Image, Show, Detection. Export: Vector Tracer
   file (Choices as text, Save working file), Canvas (frame, square, padding, close seams), SVG export (stats, the
   SVG-only options, Copy / Save SVG, size), Image export. A group's button is in a `.foot` row, its last child
   (the UI test checks it). Close seams went to Canvas, not SVG export, because the image is drawn from the same SVG
@@ -333,7 +333,7 @@ the canvas (drawing, picking, pointers); the panel; the Shapes tab; the Export t
   clamped to 8..8192 per side; with `match` both sides shrink together.
 - **Product name.** `src/name.js` `APP_NAME`; `build.mjs` replaces `%APP_NAME%` in `src/index.html` and
   `src/guide.html` (`named()`), and app.js uses it for the document title and the working file's name
-  (`<stem> SVG Tracer.json`). Served from `src/` without a build, app.js replaces the tokens in the page itself;
+  (`<stem> Vector Tracer.json`). Served from `src/` without a build, app.js replaces the tokens in the page itself;
   the raw guide then shows `%APP_NAME%`.
 
 ## Libraries (branch `helper-libs`)

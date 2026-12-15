@@ -1,9 +1,9 @@
 {
-  "name": "smoothtrace",
+  "name": "vector-tracer",
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Trace raster logos into smooth, low-point SVG outlines, in the browser",
+  "description": "Trace raster logos into smooth, low-point vector outlines, in the browser",
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test"

@@ -1,8 +1,8 @@
-# smoothtrace
+# Vector Tracer
 
-The page calls itself **SVG Tracer** (the product name, set in one place: `src/name.js`; the build writes it
-into the page and the guide). The repository, modules, storage keys and the working file's format key keep the
-name smoothtrace.
+The product name is **Vector Tracer**, set in one place (`src/name.js`; the build writes it
+into the page and the guide). The browser storage keys and the working file's format key keep the earlier working
+name, smoothtrace, so choices saved in the browser and working files saved before the rename still open.
 
 Turn a raster logo or icon into a clean SVG with as few points as each shape needs, and tune the
 result: per-shape point counts, corners, colors, joining regions into shapes, layer order and export options.
@@ -96,7 +96,7 @@ in the header (next to the file name and Guide) puts it back. On a screen narrow
 fixed: the artwork on top, the three panels as tabs below. A panel wider than 700 px (docked at the bottom, say)
 shows its groups side by side.
 
-- **Source:** in this order: *SVG Tracer file* (Open working file); *Image* (the file name and size, Open image);
+- **Source:** in this order: *Vector Tracer file* (Open working file); *Image* (the file name and size, Open image);
   *Show* (what is drawn under the vector (none,
   original, or a light grayscale that lets the vector stand out); *Detection:* the noise floor (shown), fit tolerance
   (2.5x the noise floor, with the px next to it: the largest miss a best fit may have), largest corner rounding (12 px:
@@ -129,7 +129,7 @@ shows its groups side by side.
   - *Show:* Outline, Points, Infill, Noise (where vector and source differ; Infill and Noise take turns).
 - **Export:** four groups; a group's settings belong to the output its button makes, and that button sits at the
   bottom of the group:
-  - *SVG Tracer file:* Choices as text (folded: copy the choices without the image, or paste and load them), then
+  - *Vector Tracer file:* Choices as text (folded: copy the choices without the image, or paste and load them), then
     Save working file.
   - *Canvas* (shared by every output): the frame (same as the source, or tight around the shapes), square, padding,
     and for several colors close seams (it changes how the image looks too).
@@ -159,7 +159,7 @@ shows its groups side by side.
 npm install                                              # once: the page's two libraries and esbuild (see THIRD-PARTY.md)
 node build.mjs                                           # dist/index.html, opens empty
 node build.mjs --image logo.png --out dist/logo.html     # opens straight into logo.png
-node build.mjs --work "logo SVG Tracer.json" --out dist/logo.html    # into a working file
+node build.mjs --work "logo Vector Tracer.json" --out dist/logo.html    # into a working file
 ```
 
 The build needs `npm install` first (Node 18 or later; developed with Node 22). It bundles the page code with
@@ -184,7 +184,7 @@ page makes no requests.
 
 ```
 node cli.mjs export logo.png                        # SVG, every shape (or line) at its own best fit
-node cli.mjs export "logo SVG Tracer.json"          # SVG from a working file (image inside)
+node cli.mjs export "logo Vector Tracer.json"          # SVG from a working file (image inside)
 node cli.mjs export logo.png --settings work.json   # SVG from an older, choices-only working file
 node cli.mjs shapes logo.png                        # noise floor and each shape's best fit
 ```
