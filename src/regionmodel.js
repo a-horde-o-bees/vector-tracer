@@ -8,7 +8,7 @@
 //                  crossing of two lines is one point; so are two a little further apart whose lines pair up
 //                  into two curves that cross (the blend of colors smeared the crossing: mergeCrossings).
 //                  Curves crossing at a shallow angle, whose thin wedges or lens the color map loses, are
-//                  rebuilt from the curves and the pixels (src/trace/shallow.js).
+//                  read from the pixels and rebuilt (src/trace/shallow.js, strip.js).
 //   your shapes  - made by joining regions that touch: the outline of the regions together, without the
 //                  boundaries between them. A new shape each time; its regions stay (hidden, to start with).
 //   hidden       - regions and shapes can be hidden: they stay here and can be used, but are left out of the SVG.

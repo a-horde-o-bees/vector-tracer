@@ -25,9 +25,9 @@ every shape is fitted, and you can change and export the result. Nothing is uplo
   ending there meet it at a corner. Where two curves cross, the blend can split the crossing into two meeting points
   a few pixels apart; when the lines leaving them pair up into two curves that cross, they are one point. Where
   two curves cross at a shallow angle the sliver between them is too thin to show as a color of its own for several
-  pixels: each curve is then carried across the gap from where it is clearly seen on both sides, shaped so that the
-  two curves and the colors around them best match the pixels, and the crossing (or the thin lens between two
-  crossings, as a region of its own) is put where the curves cross.
+  pixels: its two edges are then read from the pixels directly (each pixel there is a mix of the color either side
+  and the sliver's own, and how much of each lies across the line says where the edges are), and the crossing (or
+  the thin lens between two crossings, as a region of its own) is put where the curves through those edges cross.
 - **Joining makes your own shapes.** Pick regions that touch and join them: the new shape is their outline
   together, without the lines between them. The regions stay (hidden, to start with) and can go into other shapes
   too; your shapes can overlap and you decide how they stack. What is fitted follows what is shown: a meeting
@@ -254,8 +254,8 @@ one's best fit to where it stands. See `docs/NOTES.md` for how it all fits toget
 - `src/trace/`: pixels to outlines (bicubic upscaling, blur, morphology, border following, connected
   components, ellipse fitting as OpenCV computes them; color regions; `trace.js` puts ink together;
   `planar.js` cuts a multi-color image into regions, edges and meeting points; `crossings.js` reads which lines
-  run on through a meeting point, past where the colors blend; `shallow.js` rebuilds crossings at a shallow angle
-  and the thin lenses between them from the curves and the pixels)
+  run on through a meeting point, past where the colors blend; `strip.js` reads the two edges of a strip too thin
+  for the map from its pixels; `shallow.js` rebuilds crossings at a shallow angle and the thin lenses between them)
 - `src/regionmodel.js`: the regions model (shown lines, meeting points, joining, shared fits, SVG, working file)
 - `src/raster.js`: image export settings, the output box and where the artwork goes in it; `src/name.js`: the
   product name

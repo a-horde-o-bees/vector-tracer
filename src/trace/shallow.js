@@ -4,38 +4,38 @@
 // both curves. Where the curves cross twice a little apart, the whole lens between the crossings is lost and the
 // line between runs along one curve or wanders between the two.
 //
-// The curves themselves are well known from further out. Each of the four lines leaving the two meeting points is
-// read from where its dots are clean, for as long as it runs smoothly (crossings.js sideFit): that gives the point
-// and direction at which its curve enters the gap. Across the gap each curve is one cubic leaving those points in
-// those directions, and what is left free (how far each handle reaches) is chosen so that the picture the two curves
-// make, with the four colors around them, is closest to the pixels there. The map is then rebuilt from where the
-// two curves cross:
+// The lost edges are read straight from the pixels (strip.js): along the one line the map drew, each pixel is a mix
+// of the color on the left, the color on the right and the thin strip's own, and how much of each lies across the
+// line says where the strip's two edges are. That gives each curve its own dots through the wedge, to within a
+// pixel or two of where the wedge closes, and through a lens. Each curve is then one fit through its dots on both
+// sides of a crossing (crossings.js spanFit), and the crossing is where the two fits meet. Nothing is drawn and
+// compared with the picture to place anything. The map is then rebuilt:
 //
 //   one crossing   - the wedges at the two ends have different colors (the curves change sides). The two meeting
-//                    points and the line between become one crossing, and the four lines are carried on along
-//                    their curves to it.
-//   two crossings  - the wedges have the same color and the pixels between the curves show another. The line
-//                    between is replaced by the two curves' own stretches between the crossings, and the lens they
-//                    enclose is a new region, its color worked out from the pixels it covers.
+//                    points and the line between become one crossing, and the four lines are carried on to it.
+//   two crossings  - the wedges have the same color, and between them the strip closes and the pixels show another
+//                    color: a lens. The line between is replaced by the lens's two edges, and the lens is a new
+//                    region of that color.
 //
-// Only the dots within the blend are replaced, by points of the curves; every other dot stays as traced.
+// Only the dots within the blend are replaced; every other dot stays as traced.
 // (crossings.js reads the lines at one meeting point; this file rebuilds what lies between two)
-import { outward, cleanFrom, sideFit } from './crossings.js';
+import { outward, cleanFrom, sideFit, spanFit, sideDir, offOpposite, SKIP, THROUGH_DEG } from './crossings.js';
+import { stripEdges, unmix } from './strip.js';
 import { UP } from './planar.js';
 import { MERGE } from './regions.js';
 
 export const MERGED_LEN = 64;     // the line between the two meeting points is no longer than this (px)
 export const SHALLOW_DEG = 70;    // the two lines leaving each end (besides the line between) are within this of each other
-export const WEDGE_PX = 2, WEDGE_MAX = 10;   // a wedge's sides are read from where it is this wide (that far out at most)
-export const THIN_PX = 3;         // a lens is never wider than this (wider, and the map would have found it)
-export const APART_PX = 5;        // the two curves are never further apart than this across the gap
+export const WEDGE_PX = 2, WEDGE_MAX = 10;   // a line's own dots are clean from where its wedge is this wide (that far out at most)
+export const OFF_MAX = 10;        // a strip is read where its pixels are within this of a mix of its three colors
+export const W_END = 0.08;        // ... and it is at least this wide (px): under it the strip has closed
 export const LENS_MIN_PX = 0.5;   // a lens is at least this wide at its widest
-export const BAND_PX = 3;         // pixels within this of the curves are the ones their picture is compared with
-const LONG = 60, DEG = Math.PI / 180, EXT = 12, SUB = 4;
+export const NEAR_PX = 3;         // the two curves are fitted and crossed within this of the gap between their dots
+const LONG = 100, DEG = Math.PI / 180;
 const elen = p => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return s; };
 const flat = p => { const o = new Float64Array(2 * p.length); p.forEach((q, i) => { o[2 * i] = q[0]; o[2 * i + 1] = q[1]; }); return o; };
-const dbez = (c, t) => { const m = 1 - t, a = 3 * m * m, b = 6 * m * t, d = 3 * t * t, x = a * (c[1][0] - c[0][0]) + b * (c[2][0] - c[1][0]) + d * (c[3][0] - c[2][0]), y = a * (c[1][1] - c[0][1]) + b * (c[2][1] - c[1][1]) + d * (c[3][1] - c[2][1]), l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
-const bez = (c, t) => { const m = 1 - t, a = m * m * m, b = 3 * m * m * t, d = 3 * m * t * t, e = t * t * t; return [a * c[0][0] + b * c[1][0] + d * c[2][0] + e * c[3][0], a * c[0][1] + b * c[1][1] + d * c[2][1] + e * c[3][1]]; };
+// points in order as samples [s, x, y], s the length along them from the first
+const chain = pts => { const o = []; let s = 0; pts.forEach((p, i) => { if (i) s += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]); o.push([s, p[0], p[1]]); }); return o; };
 
 // edges: [{ id, a, b, pts (Float64Array, x y interleaved, from a to b), left, right, len }], vertices: [[x, y]],
 // members: per vertex, where the meeting points merged into it lay; regs: the regions ({ color, area, ... });
@@ -50,6 +50,24 @@ export function resolveShallow(edges, vertices, members, regs, cols, img) {
   const setFrom = ([k, atA], list) => { const e = edges[k]; e.pts = flat(atA ? list : list.slice().reverse()); e.len = elen(list); };
   const dead = new Set(), deadV = new Set(), made = [];   // made: [vertex, [[end, end, t], [end, end, t]]], ends as [edge object, atA]
   const ref = x => [edges[x[0]], x[1]];
+  // A line leaving meeting point v, carried on as the curve it is part of: at each meeting point it comes to, on
+  // along the line there that continues it (the one closest to opposite, within THROUGH_DEG), leaving out the blend
+  // around that point, until LONG px are gathered. So a curve is read whole, not only as far as the next crossing.
+  const dirOut = (x, v) => sideDir(outward(vertices[v], ptsFrom(x), members[v]));
+  const strand = (x, v) => {
+    let pts = ptsFrom(x), cur = x, at = v, total = edges[x[0]].len; const seen = new Set([x[0]]);
+    while (total < LONG) {
+      const e = edges[cur[0]], far = cur[1] ? e.b : e.a; if (far < 0 || far === at || endsAt[far].length < 3) break;
+      const din = dirOut([cur[0], !cur[1]], far); if (!din) break;
+      let best = null, bo = THROUGH_DEG;
+      for (const y of endsAt[far]) { if (seen.has(y[0]) || dead.has(y[0])) continue; const off = offOpposite(din, dirOut(y, far)); if (off <= bo) { bo = off; best = y; } }
+      if (!best) break;
+      const clear = p => [vertices[far], ...members[far]].every(q => Math.hypot(p[0] - q[0], p[1] - q[1]) > SKIP);
+      pts = [...pts.filter((p, i) => i === 0 || clear(p)), ...ptsFrom(best).filter(clear)];
+      seen.add(best[0]); total += edges[best[0]].len; at = far; cur = best;
+    }
+    return pts;
+  };
   let nextId = edges.reduce((m, e) => Math.max(m, e.id), -1) + 1, n = 0;
   const cand = edges.map((e, k) => k).filter(k => { const e = edges[k]; return e.a >= 0 && e.a !== e.b && e.len <= MERGED_LEN; }).sort((i, j) => edges[i].len - edges[j].len || i - j);
   for (const k of cand) {
@@ -65,68 +83,84 @@ export function resolveShallow(edges, vertices, members, regs, cols, img) {
       const w = oth(l, L); return w >= 0 && w === oth(r, R) && w !== L && w !== R ? { l, r, w } : null;
     };
     const e1 = pick(o1), e2 = pick(o2); if (!e1 || !e2) continue;
-    // how shallow each end is, then each side read from where its wedge is WEDGE_PX wide
-    const samples = (x, v) => outward(vertices[v], ptsFrom(x), [], LONG);
-    const open = (l, r, v) => { const a = samples(l, v), b = samples(r, v), fa = sideFit(a, cleanFrom(a)), fb = sideFit(b, cleanFrom(b)); if (!fa || !fb) return null;
+    // how shallow each end is, and where each of its two lines' own dots are clean: from where the other line is
+    // WEDGE_PX away (nearer the tip the wedge has no flat pixel and its two edges are drawn toward each other)
+    const open = (l, r, v) => { const a = outward(vertices[v], strand(l, v), [], LONG), b = outward(vertices[v], strand(r, v), [], LONG), fa = sideFit(a, cleanFrom(a)), fb = sideFit(b, cleanFrom(b)); if (!fa || !fb) return null;
       const t = Math.acos(Math.max(-1, Math.min(1, fa.T[0] * fb.T[0] + fa.T[1] * fb.T[1]))) / DEG; if (t > SHALLOW_DEG) return null;
-      const skip = Math.min(WEDGE_MAX, WEDGE_PX / Math.tan(Math.max(t, 5) * DEG)), read = s => { const q = Math.max(cleanFrom(s), skip), f = sideFit(s, q); return f && { ...f, skip: q }; };
-      const fl = read(a), fr = read(b); return fl && fr ? { l: fl, r: fr } : null; };
+      const wide = (s, o) => { for (const [u, x, y] of s) { if (u > WEDGE_MAX) break; let d = Infinity; for (const q of o) { const e = Math.hypot(q[1] - x, q[2] - y); if (e < d) d = e; } if (d >= WEDGE_PX) return u; } return WEDGE_MAX; };
+      const side = (x, s, o) => { const skip = Math.max(cleanFrom(s), wide(s, o)), pts = ptsFrom(x), own = []; let d = 0;
+        for (let i = 0; i < pts.length; i++) { if (i) d += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (d > skip + 0.1) own.push(pts[i]); }
+        return { x, skip, own, far: s.filter(q => q[0] >= skip).map(q => [q[1], q[2]]) }; };   // own: the line's clean dots; far: those of its whole curve
+      return { l: side(l, a, b), r: side(r, b, a) }; };
     const s1 = open(e1.l, e1.r, V1), s2 = s1 && open(e2.l, e2.r, V2); if (!s2) continue;
     const odd = regs[e1.w].color !== regs[e2.w].color;
-    // curve A leaves V1 along the line beside L, curve B along the line beside R; past one crossing they have changed sides
-    const a2 = odd ? e2.r : e2.l, b2 = odd ? e2.l : e2.r, fa2 = odd ? s2.r : s2.l, fb2 = odd ? s2.l : s2.r;
-    if ([[e1.l, s1.l], [e1.r, s1.r], [a2, fa2], [b2, fb2]].some(([x, f]) => edges[x[0]].len <= f.skip + 1)) continue;
-    const P = picture(s1.l, fa2, s1.r, fb2, cols[regs[L].color], cols[regs[R].color], cols[regs[e1.w].color], odd ? cols[regs[e2.w].color] : null, img);
-    if (!P) continue;
-    const { A, B, X } = P;
-    if (X.length !== (odd ? 1 : 2)) continue;
-    // thin all the way: the curves keep close to each other across the gap
-    const bp = []; for (let i = 0; i <= 200; i++) bp.push(bez(B, i / 200));
-    const toB = p => { let b = Infinity; for (const q of bp) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < b) b = d; } return b; };
-    let apart = 0, lensW = 0;
-    for (let i = 0; i <= 200; i++) { const t = i / 200, d = toB(bez(A, t)); if (d > apart) apart = d; if (!odd && t > X[0].ta && t < X[1].ta && d > lensW) lensW = d; }
-    if (apart > APART_PX || lensW > THIN_PX) continue;
-    // a line carried on to its new end: the curve from the crossing (t = tx) to where the line's clean dots start
-    // (t = 0 at the V1 end of the cubic, 1 at the V2 end), then those dots
-    const relay = (x, f, C, tx, first) => {
-      const t1 = first ? 0 : 1, len = Math.max(elen([0, 1, 2, 3, 4].map(i => bez(C, tx + (t1 - tx) * i / 4))), 0.25), nn = Math.ceil(len / 0.25), out = [];
-      for (let i = 0; i <= nn; i++) out.push(bez(C, tx + (t1 - tx) * i / nn));
-      const pts = ptsFrom(x); let s = 0; for (let i = 0; i < pts.length; i++) { if (i) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (s > f.skip + 0.1) out.push(pts[i]); }
-      return out;
+    if ([s1.l, s1.r, s2.l, s2.r].some(f => f.own.length < 2)) continue;
+    // the wedge at each end, read from the pixels along the line between: its two edges for as far as it stays open
+    const line = ptsFrom([k, true]), nl = line.length, cL = cols[regs[L].color], cR = cols[regs[R].color], cW1 = cols[regs[e1.w].color], cW2 = cols[regs[e2.w].color];
+    const E1 = stripEdges(line, cL, cW1, cR, img), E2 = odd ? stripEdges(line, cL, cW2, cR, img) : E1, good = e => e.off <= OFF_MAX && e.w >= W_END;
+    let i1 = -1, i2 = nl; while (i1 + 1 < nl && good(E1[i1 + 1])) i1++; while (i2 - 1 > i1 && good(E2[i2 - 1])) i2--;
+    const run = (E, from, to, key) => { const o = []; for (let i = from; from <= to ? i <= to : i >= to; i += from <= to ? 1 : -1) o.push(E[i][key]); return o; };
+    const w1 = key => i1 >= 0 ? run(E1, i1, 0, key) : [], w2 = key => i2 < nl ? run(E2, i2, nl - 1, key) : [];   // each going away from the middle
+    // a line carried on to its new end p: the curve C from p out to the first of its dots, then those dots (the
+    // wedge's edge as read, then the line's own clean ones). T: which way the curve leaves p along this line.
+    const relay = (f, strip, C, u, sgn, p) => {
+      const out = [p], T = C.d(u), tl = Math.hypot(T[0], T[1]) || 1, dots = [...strip, ...f.own].filter(q => ((q[0] - p[0]) * T[0] + (q[1] - p[1]) * T[1]) * sgn / tl > 0.3);
+      if (dots.length) { const gap = Math.hypot(dots[0][0] - p[0], dots[0][1] - p[1]), nn = Math.ceil(gap / 0.25), ue = sgn > 0 ? C.u2 : C.u1;
+        for (let i = 1; i < nn; i++) { const q = C.at(u + (ue - u) * i / nn); if (((dots[0][0] - q[0]) * T[0] + (dots[0][1] - q[1]) * T[1]) * sgn > 0) out.push(q); } }
+      return [...out, ...dots];
     };
-    const pin = (x, p) => { const e = edges[x[0]], j = x[1] ? 0 : e.pts.length - 2; e.pts[j] = p[0]; e.pts[j + 1] = p[1]; };
+    const dirAt = (C, u) => { const d = C.d(u), l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l]; };
     if (odd) {
-      const { ta, tb, p } = X[0];
-      setFrom(e1.l, relay(e1.l, s1.l, A, ta, true)); setFrom(a2, relay(a2, fa2, A, ta, false));
-      setFrom(e1.r, relay(e1.r, s1.r, B, tb, true)); setFrom(b2, relay(b2, fb2, B, tb, false));
-      for (const x of [e1.l, a2, e1.r, b2]) pin(x, p);   // the four lines start at exactly the same point
+      // curve A: the line beside L at the first end, the line beside R at the second; curve B the other two
+      const X = cross([...w1('b'), ...s1.l.far], [...w2('a'), ...s2.r.far], [...w1('a'), ...s1.r.far], [...w2('b'), ...s2.l.far]); if (!X) continue;
+      const { A, B, ua, ub, p } = X;
+      setFrom(e1.l, relay(s1.l, w1('b'), A, ua, -1, p)); setFrom(e2.r, relay(s2.r, w2('a'), A, ua, 1, p));
+      setFrom(e1.r, relay(s1.r, w1('a'), B, ub, -1, p)); setFrom(e2.l, relay(s2.l, w2('b'), B, ub, 1, p));
       for (const x of o2) { const e = edges[x[0]]; if (x[1]) e.a = V1; else e.b = V1; }
       vertices[V1] = p; members[V1] = [p]; endsAt[V1] = [...o1, ...o2]; endsAt[V2] = []; deadV.add(V2); dead.add(k); n++;
-      made.push([V1, [[ref(e1.l), ref(a2), dbez(A, ta)], [ref(e1.r), ref(b2), dbez(B, tb)]]]);
+      made.push([V1, [[ref(e1.l), ref(e2.r), dirAt(A, ua)], [ref(e1.r), ref(e2.l), dirAt(B, ub)]]]);
       continue;
     }
-    // two crossings: the lens between them
-    if (lensW < LENS_MIN_PX) continue;
-    const [X1, X2] = X, part = (C, t0, t1) => { const len = Math.max(elen([0, 1, 2, 3, 4].map(i => bez(C, t0 + (t1 - t0) * i / 4))), 0.5), nn = Math.ceil(len / 0.25), o = []; for (let i = 0; i <= nn; i++) o.push(bez(C, t0 + (t1 - t0) * i / nn)); return o; };
-    const pa = part(A, X1.ta, X2.ta), pb = part(B, X1.tb, X2.tb);
-    pa[0] = pb[0] = X1.p; pa[pa.length - 1] = pb[pb.length - 1] = X2.p;
-    const poly = [...pa, ...pb.slice(1, -1).reverse()];
-    // the lens color: the one the picture asked for, as a palette color (a new one if none is near)
-    const cz = P.Z.map(v => Math.max(0, Math.min(255, v))), dist = c => Math.hypot(cz[0] - c[0], cz[1] - c[1], cz[2] - c[2], cz[3] - c[3]);
-    if ([cols[regs[L].color], cols[regs[R].color], cols[regs[e1.w].color]].some(c => dist(c) < MERGE)) continue;
+    // the same wedge color at both ends: between them the strip closes and another color shows (a lens), or it
+    // does not close (one thin strip all the way, which is left as it is)
+    if (i2 - i1 < 8) continue;
+    // the lens color: that of the pixel along the middle least like any mix of the colors either side and the wedge's
+    let cz = null, far = 0;
+    for (let i = i1 + 1; i < i2; i++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const px = Math.floor(line[i][0] + img.x0) + dx, py = Math.floor(line[i][1] + img.y0) + dy; if (px < 0 || py < 0 || px >= img.W || py >= img.H) continue;
+      const q = 4 * (py * img.W + px), al = img.rgba[q + 3], c = [img.rgba[q] * al / 255, img.rgba[q + 1] * al / 255, img.rgba[q + 2] * al / 255, al], d = unmix(c, cL, cW1, cR).off; if (d > far) { far = d; cz = c; }
+    }
+    if (!cz || far < MERGE / 2) continue;
+    const dist = c => Math.hypot(cz[0] - c[0], cz[1] - c[1], cz[2] - c[2], cz[3] - c[3]);
     let color = -1, bd = MERGE; cols.forEach((c, q) => { const d = dist(c); if (d < bd) { bd = d; color = q; } });
+    if (color >= 0) cz = cols[color];
+    if ([regs[L].color, regs[R].color, regs[e1.w].color].includes(color)) continue;
+    const E3 = stripEdges(line, cL, cz, cR, img); let j1 = -1, j2 = -1, wMax = 0;
+    for (let i = i1 + 1, from = -1; i <= i2; i++) { const ok = i < i2 && good(E3[i]); if (ok && from < 0) from = i; if (!ok && from >= 0) { if (i - 1 - from > j2 - j1) { j1 = from; j2 = i - 1; } from = -1; } }
+    if (j1 < 0) continue; for (let i = j1; i <= j2; i++) if (E3[i].w > wMax) wMax = E3[i].w;
+    if (wMax < LENS_MIN_PX) continue;
+    // curve A: beside L at both ends, and the lens's edge on the R side between; curve B the other way round
+    const X1 = cross([...w1('b'), ...s1.l.far], run(E3, j1, j2, 'a'), [...w1('a'), ...s1.r.far], run(E3, j1, j2, 'b'));
+    const X2 = X1 && cross(run(E3, j2, j1, 'a'), [...w2('b'), ...s2.l.far], run(E3, j2, j1, 'b'), [...w2('a'), ...s2.r.far]); if (!X2) continue;
+    // the lens's two edges from the first crossing to the second: carried on from each crossing to the dots, and
+    // those of the two that lie between
+    const between = (key, C1, u1, C2, u2) => { const head = relay({ own: [] }, run(E3, j1, j2, key), C1, u1, 1, X1.p), tail = relay({ own: [] }, run(E3, j2, j1, key), C2, u2, -1, X2.p), T = C2.d(u2), cut = tail[tail.length - 1];
+      const keep = head.filter((q, i) => i === 0 || !cut || tail.length < 2 || ((q[0] - X2.p[0]) * T[0] + (q[1] - X2.p[1]) * T[1]) < 0), end = tail.filter(q => !keep.includes(q)).reverse();
+      const last = keep[keep.length - 1], rest = end.filter(q => q === X2.p || ((q[0] - last[0]) * T[0] + (q[1] - last[1]) * T[1]) > 0); return [...keep, ...rest]; };
+    const pa = between('a', X1.A, X1.ua, X2.A, X2.ua), pb = between('b', X1.B, X1.ub, X2.B, X2.ub);
+    if (pa[pa.length - 1] !== X2.p) pa.push(X2.p); if (pb[pb.length - 1] !== X2.p) pb.push(X2.p);
+    const poly = [...pa, ...pb.slice(1, -1).reverse()];
     if (color < 0) { color = cols.length; cols.push(cz); }
-    setFrom(e1.l, relay(e1.l, s1.l, A, X1.ta, true)); setFrom(e1.r, relay(e1.r, s1.r, B, X1.tb, true));
-    setFrom(a2, relay(a2, fa2, A, X2.ta, false)); setFrom(b2, relay(b2, fb2, B, X2.tb, false));
-    pin(e1.l, X1.p); pin(e1.r, X1.p); pin(a2, X2.p); pin(b2, X2.p);
+    setFrom(e1.l, relay(s1.l, w1('b'), X1.A, X1.ua, -1, X1.p)); setFrom(e1.r, relay(s1.r, w1('a'), X1.B, X1.ub, -1, X1.p));
+    setFrom(e2.l, relay(s2.l, w2('b'), X2.A, X2.ua, 1, X2.p)); setFrom(e2.r, relay(s2.r, w2('a'), X2.B, X2.ub, 1, X2.p));
     // between the crossings curve A has R beside it and curve B has L: the lens lies between them
     const id = regs.length; regs.push({ color, area: paint(poly, id, img), background: false, clear: false });
     const ka = edges.length; edges.push({ id: nextId++, a: V1, b: V2, pts: flat(pa), left: id, right: R, len: elen(pa) });
     const kb = edges.length; edges.push({ id: nextId++, a: V1, b: V2, pts: flat(pb), left: L, right: id, len: elen(pb) });
     vertices[V1] = X1.p; vertices[V2] = X2.p; members[V1] = [X1.p]; members[V2] = [X2.p];
     endsAt[V1] = [...o1, [ka, true], [kb, true]]; endsAt[V2] = [...o2, [ka, false], [kb, false]]; dead.add(k); n++;
-    made.push([V1, [[ref(e1.l), [edges[ka], true], dbez(A, X1.ta)], [ref(e1.r), [edges[kb], true], dbez(B, X1.tb)]]]);
-    made.push([V2, [[[edges[ka], false], ref(a2), dbez(A, X2.ta)], [[edges[kb], false], ref(b2), dbez(B, X2.tb)]]]);
+    made.push([V1, [[ref(e1.l), [edges[ka], true], dirAt(X1.A, X1.ua)], [ref(e1.r), [edges[kb], true], dirAt(X1.B, X1.ub)]]]);
+    made.push([V2, [[[edges[ka], false], ref(e2.l), dirAt(X2.A, X2.ua)], [[edges[kb], false], ref(e2.r), dirAt(X2.B, X2.ub)]]]);
   }
   const out = new Map(); if (!n) return out;
   // drop the replaced lines and the meeting points that went
@@ -141,78 +175,19 @@ export function resolveShallow(edges, vertices, members, regs, cols, img) {
   return out;
 }
 
-// The two curves across the gap. a1, a2: curve A's sides (from sideFit) at the first and second meeting point, b1,
-// b2: curve B's. cL, cR: the colors left and right of both curves; cW: between them where A is on the left; cZ:
-// between them where B is on the left (null: not known, the picture's best color is worked out and returned as Z).
-// Each curve is a cubic from its side's P along T to the other side's; the four handle lengths are searched for the
-// picture closest to the pixels within BAND_PX (SUB x SUB samples a pixel, each colored by which side of each curve
-// it lies on). Returns { A, B (control points), X: [{ ta, tb, p }] (where they cross, in order), Z } or null.
-function picture(a1, a2, b1, b2, cL, cR, cW, cZ, img) {
-  const { rgba, W, H, x0, y0 } = img;
-  const dA = Math.hypot(a2.P[0] - a1.P[0], a2.P[1] - a1.P[1]), dB = Math.hypot(b2.P[0] - b1.P[0], b2.P[1] - b1.P[1]);
-  if (dA < 1 || dB < 1) return null;
-  const ctrl = (s1, s2, h1, h2) => [s1.P, [s1.P[0] + h1 * s1.T[0], s1.P[1] + h1 * s1.T[1]], [s2.P[0] + h2 * s2.T[0], s2.P[1] + h2 * s2.T[1]], s2.P];
-  const NB = Math.max(8, Math.ceil(Math.max(dA, dB) / 0.5));
-  // the whole curve as points: the first side (coming in), the cubic, the second side (going out)
-  const line = (s1, s2, C) => { const o = [];
-    for (let i = EXT; i >= 1; i--) o.push(s1.at(s1.u + i * 0.5)); for (let i = 0; i <= NB; i++) o.push(bez(C, i / NB)); for (let i = 1; i <= EXT; i++) o.push(s2.at(s2.u + i * 0.5)); return o; };
-  // the pixels to compare: those near the curves as they start out
-  let h = [dA / 3, dA / 3, dB / 3, dB / 3];
-  const A0 = line(a1, a2, ctrl(a1, a2, h[0], h[1])).slice(EXT, EXT + NB + 1), B0 = line(b1, b2, ctrl(b1, b2, h[2], h[3])).slice(EXT, EXT + NB + 1);
-  let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
-  for (const [x, y] of [...A0, ...B0]) { if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
-  const px = [];   // [x, y, premultiplied r, g, b, a]
-  for (let y = Math.floor(by0 - BAND_PX); y <= Math.floor(by1 + BAND_PX); y++) for (let x = Math.floor(bx0 - BAND_PX); x <= Math.floor(bx1 + BAND_PX); x++) {
-    if (x + x0 < 0 || y + y0 < 0 || x + x0 >= W || y + y0 >= H) continue;
-    let near = false; for (const q of [...A0, ...B0]) if (Math.hypot(q[0] - x - 0.5, q[1] - y - 0.5) <= BAND_PX) { near = true; break; }
-    if (!near) continue;
-    const q = ((y + y0) * W + x + x0) * 4, a = rgba[q + 3]; px.push([x, y, rgba[q] * a / 255, rgba[q + 1] * a / 255, rgba[q + 2] * a / 255, a]);
-  }
-  if (px.length < 4) return null;
-  const NS = px.length * SUB * SUB, ia = new Int32Array(NS).fill(-1), ib = new Int32Array(NS).fill(-1);
-  // which side of a curve a sample is on (true: right, walking along it), from the point of the curve nearest it;
-  // the search starts where it ended for this sample last time
-  const right = (P, x, y, memo, i) => {
-    let lo = 0, hi = P.length - 1; if (memo[i] >= 0) { lo = Math.max(0, memo[i] - 8); hi = Math.min(P.length - 1, memo[i] + 8); }
-    let j = lo, b = Infinity; for (let q = lo; q <= hi; q++) { const d = (P[q][0] - x) * (P[q][0] - x) + (P[q][1] - y) * (P[q][1] - y); if (d < b) { b = d; j = q; } }
-    if (memo[i] >= 0 && (j === lo && lo > 0 || j === hi && hi < P.length - 1)) { memo[i] = -1; return right(P, x, y, memo, i); }
-    memo[i] = j; const p = P[Math.max(j - 1, 0)], q = P[Math.min(j + 1, P.length - 1)];
-    return (q[0] - p[0]) * (y - P[j][1]) - (q[1] - p[1]) * (x - P[j][0]) > 0;
-  };
-  const cost = hh => {
-    const PA = line(a1, a2, ctrl(a1, a2, hh[0], hh[1])), PB = line(b1, b2, ctrl(b1, b2, hh[2], hh[3]));
-    let e = 0, zz = 0; const zr = [0, 0, 0, 0];
-    for (let k = 0; k < px.length; k++) {
-      let l = 0, r = 0, w = 0, z = 0;
-      for (let j = 0; j < SUB; j++) for (let i = 0; i < SUB; i++) { const q = (k * SUB + j) * SUB + i, x = px[k][0] + (i + 0.5) / SUB, y = px[k][1] + (j + 0.5) / SUB;
-        const ra = right(PA, x, y, ia, q), rb = right(PB, x, y, ib, q); if (ra && rb) r++; else if (!ra && !rb) l++; else if (ra) w++; else z++; }
-      const s = 1 / (SUB * SUB); l *= s; r *= s; w *= s; z *= s;
-      for (let c = 0; c < 4; c++) { const d = px[k][2 + c] - l * cL[c] - r * cR[c] - w * cW[c] - (cZ ? z * cZ[c] : 0); e += d * d; if (!cZ) zr[c] += z * d; }
-      zz += z * z;
-    }
-    if (!cZ && zz > 1e-9) for (let c = 0; c < 4; c++) e -= zr[c] * zr[c] / zz;   // with the best color for Z
-    return { e, Z: cZ || (zz > 1e-9 ? zr.map(v => v / zz) : null), zz };
-  };
-  // pattern search over the four handle lengths
-  const lim = [dA, dA, dB, dB]; let best = cost(h), step = Math.max(dA, dB) / 6;
-  for (let evals = 0; step > 0.05 && evals < 400;) {
-    let moved = false;
-    for (let i = 0; i < 4; i++) for (const sg of [1, -1]) {
-      const t = h.slice(); t[i] = Math.max(0.02 * lim[i], Math.min(1.5 * lim[i], t[i] + sg * step)); if (t[i] === h[i]) continue;
-      const c = cost(t); evals++; if (c.e < best.e - 1e-9) { best = c; h = t; moved = true; }
-    }
-    if (!moved) step /= 2;
-  }
-  if (!cZ && (!best.Z || best.zz < 1)) return null;
-  const A = ctrl(a1, a2, h[0], h[1]), B = ctrl(b1, b2, h[2], h[3]);
-  // where the two cubics cross
-  const N = Math.max(40, Math.ceil(Math.max(dA, dB) / 0.1)), qa = [], qb = [], X = [];
-  for (let i = 0; i <= N; i++) { qa.push(bez(A, i / N)); qb.push(bez(B, i / N)); }
-  for (let i = 1; i <= N; i++) { const [ax, ay] = qa[i - 1], rx = qa[i][0] - ax, ry = qa[i][1] - ay;
-    for (let j = 1; j <= N; j++) { const [cx, cy] = qb[j - 1], sx = qb[j][0] - cx, sy = qb[j][1] - cy, den = rx * sy - ry * sx; if (Math.abs(den) < 1e-14) continue;
-      const t = ((cx - ax) * sy - (cy - ay) * sx) / den, w = ((cx - ax) * ry - (cy - ay) * rx) / den;
-      if (t >= 0 && t < 1 && w >= 0 && w < 1) X.push({ ta: (i - 1 + t) / N, tb: (j - 1 + w) / N, p: [ax + t * rx, ay + t * ry] }); } }
-  return { A, B, X, Z: best.Z };
+// Where two curves cross. a1, a2: curve A's dots either side of the crossing, each list going away from it; b1,
+// b2: curve B's. Each curve is one fit through both of its sides (spanFit), and they are crossed within NEAR_PX of
+// the gap between their dots. Returns { A, B (the fits), ua, ub (their parameters at the crossing), p } or null.
+function cross(a1, a2, b1, b2) {
+  const A = spanFit(chain(a1), 0, chain(a2), 0), B = spanFit(chain(b1), 0, chain(b2), 0); if (!A || !B) return null;
+  const pts = C => { const lo = C.u1 - NEAR_PX, hi = C.u2 + NEAR_PX, N = Math.max(8, Math.ceil((hi - lo) / 0.1)), o = []; for (let i = 0; i <= N; i++) { const u = lo + (hi - lo) * i / N; o.push([u, C.at(u)]); } return o; };
+  const qa = pts(A), qb = pts(B), ma = (A.u1 + A.u2) / 2; let best = null;
+  for (let i = 1; i < qa.length; i++) { const [ax, ay] = qa[i - 1][1], rx = qa[i][1][0] - ax, ry = qa[i][1][1] - ay;
+    for (let j = 1; j < qb.length; j++) { const [cx, cy] = qb[j - 1][1], sx = qb[j][1][0] - cx, sy = qb[j][1][1] - cy, den = rx * sy - ry * sx; if (Math.abs(den) < 1e-14) continue;
+      const t = ((cx - ax) * sy - (cy - ay) * sx) / den, w = ((cx - ax) * ry - (cy - ay) * rx) / den; if (t < 0 || t >= 1 || w < 0 || w >= 1) continue;
+      const ua = qa[i - 1][0] + t * (qa[i][0] - qa[i - 1][0]), ub = qb[j - 1][0] + w * (qb[j][0] - qb[j - 1][0]);
+      if (!best || Math.abs(ua - ma) < Math.abs(best.ua - ma)) best = { A, B, ua, ub, p: [ax + t * rx, ay + t * ry] }; } }
+  return best;
 }
 
 const inside = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };

@@ -96,6 +96,10 @@ const worst = (f, U) => { let m = 0; for (const [u, x, y] of U) { const p = f.at
 export const FIT_RMS = 0.17, FIT_WORST = 0.6;
 const fits = (f, U) => { let m = 0, q = 0; for (const [u, x, y] of U) { const p = f.at(u), e = Math.hypot(p[0] - x, p[1] - y); if (e > m) m = e; q += e * e; } return m <= FIT_WORST && Math.sqrt(q / U.length) <= FIT_RMS; };
 
+const rmsOf = (f, U) => { let q = 0; for (const [u, x, y] of U) { const p = f.at(u); q += (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y); } return Math.sqrt(q / U.length); };
+export const SPAN_GAPS = 4;    // a curve across a gap is read up to this many gap lengths either side (REACH at least)
+export const SAME_RMS = 1.1;   // a simpler curve is taken when its rms is within this of the cubic's
+
 // polyfit, then each sample slid to the nearest point of the curve and the curve fitted again (REFIT times), so the
 // fit is by distance to the curve and not by where a sample lies along its pixel staircase (41% longer on a diagonal
 // than its true length). S is changed in place (its u's). Returns the fit, or null.
@@ -135,6 +139,33 @@ export function sideFit(S, skip = SKIP) {
     if (U.length === lastN) continue; lastN = U.length;   // the side is shorter than the last reach
     for (const deg of [1, 2, 3]) { const V = U.map(q => q.slice()), f = fitCurve(V, deg); if (!f || !fits(f, V)) continue;
       const u = V[0][0], d = f.d(u), l = Math.hypot(d[0], d[1]) || 1; return { P: f.at(u), T: [-d[0] / l, -d[1] / l], at: f.at, d: f.d, u, deg, reach: r }; }
+  }
+  return null;
+}
+
+// One curve through the clean dots either side of a gap: S1 and S2 are the two sides (as from `outward`, each
+// measured from its own meeting point), read from skip1 and skip2 px out to the first of LONG_REACHES over which one
+// curve of degree 1, 2 or 3 fits both together (FIT_RMS, FIT_WORST). The gap itself has no dots: the curve is held
+// by what lies either side of it. Returns { at, d (the curve and its derivative), u1, u2 (its parameter where each
+// side's clean dots start; it runs from side 1 to side 2, about a px per px), deg, reach } or null.
+export function spanFit(S1, skip1, S2, skip2) {
+  const part = (S, skip, r) => S.filter(([s]) => s >= skip && s <= skip + r), ok = U => U.length >= 8 && U[U.length - 1][0] - U[0][0] >= MIN_SPAN + 2;
+  // no further out than the gap asks for: a few px of gap is held well by 12 px either side, and a longer read only
+  // lets bends further along tilt the curve where it matters
+  const first = part(S1, skip1, 8)[0], second = part(S2, skip2, 8)[0]; if (!first || !second) return null;
+  const most = Math.max(REACH, SPAN_GAPS * Math.hypot(second[1] - first[1], second[2] - first[2]));
+  let lastN = -1;
+  for (const r of LONG_REACHES) {
+    if (r > most && r > LONG_REACHES[LONG_REACHES.length - 1]) continue;
+    const U1 = part(S1, skip1, r), U2 = part(S2, skip2, r); if (!ok(U1) || !ok(U2)) return null;
+    if (U1.length + U2.length === lastN) continue; lastN = U1.length + U2.length;
+    const G = Math.hypot(U2[0][1] - U1[0][1], U2[0][2] - U1[0][2]);
+    // the simplest curve that is as close to the dots as a cubic is (a straight line can pass FIT_RMS over a gentle
+    // bend and still point a few degrees off where it matters, at the gap)
+    const tries = [1, 2, 3].map(deg => { const V = [...U1.map(([s, x, y]) => [skip1 - s, x, y]), ...U2.map(([s, x, y]) => [G + s - skip2, x, y])], f = fitCurve(V, deg); return f && { f, V, deg, rms: rmsOf(f, V) }; });
+    const top = tries[2]; if (!top || !fits(top.f, top.V)) continue;
+    const pick = tries.find(t => t && fits(t.f, t.V) && t.rms <= top.rms * SAME_RMS + 0.005);
+    return { at: pick.f.at, d: pick.f.d, u1: pick.V[0][0], u2: pick.V[U1.length][0], deg: pick.deg, reach: r };
   }
   return null;
 }

@@ -18,7 +18,7 @@ const READ = {
 // far: pixels over 120 off.
 const HELD = {
   airplane: { mean: 0.075, max: 0.73, off: 0, missed: 0, kink: 0, corner: 2, junction: 0, through: 1, picture: 0.243, far: 2 },
-  bee:      { mean: 0.081, max: 0.76, off: 0, missed: 0, kink: 1, corner: 0, junction: 0, through: 0, picture: 0.782, far: 18 },
+  bee:      { mean: 0.08, max: 0.76, off: 0, missed: 0, kink: 1, corner: 0, junction: 0, through: 0, picture: 0.799, far: 20 },
   compass:  { mean: 0.057, max: 1.17, off: 9, missed: 12, kink: 1, corner: 8, junction: 0, through: 2, picture: 6.719, far: 39 },
   gear:     { mean: 0.052, max: 0.15, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.171, far: 0 },
   house:    { mean: 0.043, max: 0.7, off: 0, missed: 0, kink: 0, corner: 4, junction: 0, through: 1, picture: 0.183, far: 2 },

@@ -239,9 +239,9 @@ average all along a line (the size of the 0.25 px staircase), and only within 2 
 wedge between them is under 2 px wide for 5 to 8 px either side, every pixel of it is a blend, and the map has no
 region there. The crossing came out as two meeting points 4 to 5 px either side of it (3.7 to 4.5 px from the true
 crossing), and where the wing edge crosses the spot's outline twice, 20 px apart, the lens between (1.9 px wide) was
-not a region at all. `src/trace/shallow.js` rebuilds these from the curves (below): now 220 joints, 0.081 px on
-average, **0.76 px at most, nothing off or missed by over 1 px**, the six shallow crossings 0.13 to 0.77 px from the
-true ones, and both lenses are regions of the right gray. The one finding left is 15 degrees on the tight bend (4.9
+not a region at all. `src/trace/shallow.js` rebuilds these (below): now 214 joints, 0.080 px on
+average, **0.76 px at most, nothing off or missed by over 1 px**, the six shallow crossings 0.18 to 0.77 px from the
+true ones, and both lenses are regions of the right gray, 1.82 and 1.93 px wide (1.9 in the drawing). The one finding left is 15 degrees on the tight bend (4.9
 px rounding) of the third stripe 8 px below where the left wing crosses it: the fitter's corner rule meeting a bend
 tighter than the rest of the drawing, not a crossing.
 
@@ -261,9 +261,12 @@ The tool also paints the fitted SVG and compares it with the image, pixel by pix
 (0..765) and the pixels over 120 off, grouped into places. It needs no source, so `node tools/measure/truth.mjs cat`
 gives it for any image; with a source the drawing's own score is printed beside it. It answers "does the set of
 lines explain the picture" directly, where the edge figures answer "are the lines where the edges are". **It is a
-measurement only** (decided with the owner): the app does not paint and compare to choose its lines. One place still
-does, on a few pixels: `src/trace/shallow.js` shapes the two curves through a shallow crossing by the pixels within
-3 px of them. That is to be replaced when curves are fitted whole (below).
+measurement only** (decided with the owner): the app does not paint and compare to choose its lines. One place
+did, on a few pixels: `src/trace/shallow.js` shaped the two curves through a shallow crossing by the pixels within
+3 px of them. It no longer does: the lost edges are read from the pixels directly (`src/trace/strip.js`, below
+under the regions model). Curves alone were tried first and are not enough for a lens: the two curves have no dots
+for 30 px and a bend just past one end, and how far apart they run in between is only in the pixels (a plain curve
+across the gap drew the lenses 2.2 to 4.9 px wide, depending on one free length, against 1.9).
 
 ### Ten more drawings
 
@@ -786,23 +789,32 @@ with more pixels than 4096 x 4096 are refused (tracing works at 4x).
   a region L on its left and R on its right; at each end one of the other two lines has L beside it and one has R,
   with the wedge between them. If the two wedges have different colors the curves cross once between the points
   (each changes sides); if the same, twice (a lens) or not at all.
-  - Each of the four lines is read from where its wedge is 2 px wide (2 / tan of the angle between the two lines
-    there, 10 px at most), for as long as it runs smoothly: out to the first of 48, 32, 20, 12, 8 px over which a
-    curve of degree 1, 2 or 3 fits with rms 0.17 px and no dot over 0.6 px off (`sideFit`). The fit slides every
-    dot to its nearest point on the curve and fits again, six times, because a dot's place along the pixel
-    staircase is not its place along the curve (a diagonal staircase is 41% longer than the line). That gives the
-    point and direction at which each curve enters the gap.
-  - Across the gap each curve is one cubic leaving those two points in those two directions. The four handle
-    lengths are searched (pattern search) for the picture closest to the pixels: every pixel within 3 px of the
-    curves is sampled 4 x 4, each sample colored by which side of each curve it lies on (L, R, the wedge color, or
-    the color between the curves once they have crossed), and the squared difference from the image is summed. For
-    a lens that last color is not known, so the best one for each trial is solved for in closed form.
-  - One crossing: the two points and the line between become one meeting point where the cubics cross, and the four
-    lines are carried on along their cubics to it (only the dots within the blend are replaced). Two crossings:
-    the line between is replaced by the two cubics' stretches between the crossings, and the lens they enclose is a
-    new region (appended, so region numbers do not shift) whose color is the solved one, snapped to the palette
-    within the color tolerance. A lens over 3 px wide, a solved color within the tolerance of a neighbour's, or
-    any other number of crossings leaves the map as it was.
+  - The lost edges are read from the pixels along the line between (`src/trace/strip.js`). A pixel near a thin
+    strip is a mix of three known colors, the one on the left, the strip's own and the one on the right, and how
+    much of each it holds follows from its color (least squares, none negative, summing to 1). Walking across the
+    line (4 px either side, every 0.25 px), the amount of the left color met says where the strip's first edge is,
+    the amount of the right color where its second is, and the amount of its own how wide it is. A pixel a quarter
+    covered holds a quarter of the color wherever in the pixel the strip lies, so the sums are right though no one
+    pixel is. Nothing is drawn and compared: it is the reading of a blended pixel that places every other edge, with
+    three colors where the map reads two. On the bee the edges read this way are 0.02 to 0.2 px from the true ones,
+    right up to where the wedge closes.
+  - Each wedge is read from its meeting point for as long as its pixels fit (within 10 of a mix of the three
+    colors) and it stays open (0.08 px wide). Where the two wedges have the same color and the strip closes between
+    them, the lens's color is the pixel along the middle least like any mix of the three colors (snapped to a
+    palette color within the color tolerance), and the lens is read the same way with that color.
+  - Each curve then has dots to within a pixel of each crossing. It is one fit through its dots on both sides of
+    the crossing (`spanFit` in crossings.js: degree 1, 2 or 3, the simplest as close to the dots as the cubic, by
+    distance to the curve and not by place along the pixel staircase, read 12 px either side or four gap lengths
+    if that is more), and the crossing is where the two fits meet. Each of the four lines' own dots are used from
+    where the wedge is 2 px wide (10 px out at most), and each line is read on through the meeting points its
+    curve runs through, up to 100 px.
+  - One crossing: the two points and the line between become one meeting point where the fits cross, and the four
+    lines are carried on to it along the fits and the dots read from the wedges (only the dots within the blend
+    are replaced). Two crossings: the line between is replaced by the lens's two edges as read, and the lens is a
+    new region (appended, so region numbers do not shift) of the color found. A lens under 0.5 px wide, a color
+    less than half the color tolerance from any mix of its neighbours' (it cannot be told from a blend of them,
+    so its edges cannot be read), a strip that does not close between the two wedges, or fits that do not cross
+    leave the map as it was.
   - The pairs and the direction of each curve at these crossings are handed to `runThrough` as known.
 
   `compute` applies these pairs at each anchor. Lines too short to be read past the blend fall back on the old
