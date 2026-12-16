@@ -239,7 +239,8 @@ A refit after a corner change (or a pin, which the fitter still supports though 
 fit done in a worker and the counts below best fit worked out in a worker are checked to be identical to a fresh fit
 on the page. `node tools/make_svg_fixtures.mjs` re-records the best-fit SVGs and the junctions after a deliberate change of rule. `python3 reference/make_fixtures.py`
 regenerates the fixtures (it needs numpy, OpenCV and Pillow). `tools/measure/` holds the seam and accuracy
-measurements (not part of the suite). See `docs/NOTES.md` for how it all fits together.
+measurements (not part of the suite) and `truth.mjs`, which scores a trace against the drawing it was rendered from:
+the bee's source SVG is in `test/images/`, and `test/truth.test.mjs` holds the bee's best fit to where it stands. See `docs/NOTES.md` for how it all fits together.
 
 ## Layout
 

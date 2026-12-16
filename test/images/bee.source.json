@@ -1,0 +1,6 @@
+{
+  "about": "bee.png is bee.source.svg (the A Horde O Bees bee, brand/bee.svg in the ahordeobees.com repository) rotated, scaled and moved onto a 512 px black square. The map from SVG units to image pixels was found by fitting renders of the SVG to the PNG; it matches to within a tenth of a pixel. names: the SVG's shapes in paint order.",
+  "map": { "deg": 30, "scale": 1.1761, "ox": 243.74, "oy": 277.29 },
+  "background": [0, 0, 0],
+  "names": ["antenna (right)", "antenna (left)", "head", "eye (right)", "eye (left)", "thorax", "thorax spot", "abdomen", "stripe 1", "stripe 2", "stripe 3", "stripe 4", "wing (right)", "wing (left)"]
+}

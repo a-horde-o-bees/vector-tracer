@@ -195,6 +195,42 @@ antenna is a 5.5-wide stroke bent round an arc of radius 8, so the outside of th
 12.6 px, just over the 12 px limit: a curve unless the largest corner rounding is raised (it is found at 15 px and over;
 the traced rounding measures wider than the drawn one).
 
+## Measured against the source drawing
+
+`bee.png` is the A Horde O Bees bee (`brand/bee.svg` in the `ahordeobees.com` repository, copied to
+`test/images/bee.source.svg`) turned 30 degrees, scaled 1.1761 and moved onto a 512 px black square
+(`bee.source.json`; found by fitting Chrome renders of the SVG to the PNG). So for the bee the true edges are known
+exactly, and `node tools/measure/truth.mjs bee [--out DIR]` scores a fit against them (`--svg FILE` scores any SVG in
+image pixels; `--out` writes the image with the true edges, the fit and every finding numbered over it).
+
+How it works (`tools/measure/svgtruth.mjs`): the SVG's shapes are read as exact curves (lines, cubics, arcs, the
+rounded rectangle, the ellipse, the antennae as round-capped strokes) and painted in order by a point test, not a
+raster, so the colour either side of any outline is exact, the translucent wings included. An outline sample is a
+visible edge when the colours either side differ by at least the tracer's own colour tolerance (28). Nothing about how
+the shapes were stacked is used, only what the picture shows. A junction is where a visible edge starts, stops, or has
+what lies beside it change: one edge ending on another, or two crossing (a wing edge crossing the abdomen's outline,
+both still seen through the wing). Every outline in the drawing is smooth (no joint turns more than 20 degrees), so the
+only true corners are at junctions. Painted through its map at 4x4 samples per pixel the drawing is within 0.53 of
+`bee.png` per pixel (0..765; half a pixel off gives over 2.5).
+
+The bee's best fit (522 points; 28 junctions in the drawing):
+
+- The fit is 0.10 px from the true edge on average, 1.12 px at most. The places over 1 px (and the stretches of edge
+  more than 1 px from the fit, up to 1.84 px) are all where a wing edge meets the thorax or its dark spot at a
+  shallow angle: the sliver between the two edges is under 2 px wide and the tracer's corner lands a few pixels along
+  from where they cross.
+- Every junction has a corner in the fit, and only 2 corners are on a smooth edge with no junction near: both on the
+  right wing, 5 px along from where it meets the thorax (112 degrees) and its spot (15 degrees) at a shallow angle.
+- 6 edges that run on smoothly through a junction bend there in the fit, by 11 to 41 degrees: the right wing edge
+  crossing the thorax spot (41), the abdomen and the wing edge where each wing crosses the abdomen's outline (25 and 11
+  on the left, 17 and 14 on the right), and the right wing edge crossing the second stripe (12). This is what the owner saw as
+  curves not continuing through where they meet: each edge is split into separate lines at the crossing and every line
+  is fitted alone, so nothing makes the two halves leave the crossing in line. Joining regions already runs a line
+  smoothly through a meeting point that dissolves; a crossing keeps its meeting point, so it gets no such help.
+- The antenna's middle bend is a curve in the drawing (the outside rounded at 12.6 px). The fit follows it with no
+  corner, and with the largest corner rounding at 15 px or more the tool would list the corner that appears there as
+  a corner on a smooth edge, giving the drawing's rounding beside it.
+
 ## Detection settings (branch `detect-settings`)
 
 The Source tab's Detection group (`src/detect.js`: defaults, ranges, what a working file keeps, the tracer's options).
@@ -492,6 +528,9 @@ The browser keeps choices per image in `localStorage` under `vector-tracer:<hash
     between its pieces and runs smoothly through the stripe crossings, through lines have no kink (under 1 degree)
     and corners are corners (over 20 degrees), working file v3 round trip and the note for an old file
   - `workfile.test.mjs` as before
+  - `truth.test.mjs`: the bee's source drawing painted through its map is `bee.png` (so the map is right), then the
+    best fit scored against the drawing's edges (`tools/measure/truth.mjs`; see *Measured against the source
+    drawing*), each figure held where it stands
   - `build.test.mjs`: the build is one file with nothing loaded from elsewhere, dockview's stylesheet inlined, every
     bundled library's licence notice in it, a worker with no library in it (skipped, saying why, without esbuild);
     and, without anything installed, that the command line, the worker and every Node test import no package
@@ -513,8 +552,9 @@ The browser keeps choices per image in `localStorage` under `vector-tracer:<hash
   `ctrlKey`. Panel tabs are dragged with the real mouse (Chrome runs dockview's HTML5 drag and drop under
   Playwright). Hooks: `window.__dock()` (narrow, the panels in each group, which is in front, each group's box),
   `window.__art()` (the artwork's size).
-- `tools/measure/seams.mjs` + `seams.py` (seams between touching colors, rsvg and Chrome at 1x and 2x) and
-  `tools/measure/accuracy.py` (rendered SVG against the source) are measurements, not tests.
+- `tools/measure/seams.mjs` + `seams.py` (seams between touching colors, rsvg and Chrome at 1x and 2x),
+  `tools/measure/accuracy.py` (rendered SVG against the source) and `tools/measure/truth.mjs` (a trace against the
+  drawing it was rendered from) are measurements; only the last has a test.
 - `python3 reference/make_fixtures.py [--svg]` regenerates the fixtures from the Python reference
   (`--svg` drives the old page to capture its SVGs). The test images are in `test/images/` (`cat.png` is
   the No-Kill Cat Collective logo, `bee.png` an opaque multi-color icon, `shapes.png` synthetic).
