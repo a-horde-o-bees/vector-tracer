@@ -5,7 +5,9 @@
 
 Covers the page as laid out in dockview panels (src/ui/dock.js): the empty page and the guide (a page of its own, or
 over the page when a new tab cannot open); Source (open image, open working file, the source view); Shapes (the target
-selector: one, several, All shapes and its warning, Zoom all (every shape fills the frame), Zoom to shape on several; drag to reorder with mouse (the drop line shows while
+selector: one, several, All shapes and its warning, Zoom all (every shape fills the frame), Zoom to shape on several;
+the selector and the colors editor taking over the Shapes panel (buttons fixed at the top, the rest
+scrolls, Done or Esc puts the panel back where it was scrolled); drag to reorder with mouse (the drop line shows while
 dragging), touch and keys (arrows alone, and Space / arrows / Space through dnd-kit), the eye; a shape dragged with its
 cut-out, the elbow joining them, "Cut out of shape 21"; Points − and + and the lit Best fit button, counts below best
 fit worked out ahead; Corners on one shape and on several; Fill, the opacity on a block and the colors editor behind
@@ -63,6 +65,10 @@ async def open_list(pg):
     if await pg.get_attribute('#sPick', 'aria-expanded') != 'true': await pg.click('#sPick'); await pg.wait_for_timeout(60)
 
 
+async def close_list(pg):   # Done in the selector's bar: back to the Shapes tab as it was
+    if await pg.get_attribute('#sPick', 'aria-expanded') == 'true': await pg.click('#listDone'); await pg.wait_for_timeout(60)
+
+
 async def row(pg, key):   # key: 'all', 'bg' or an object's index
     await open_list(pg); return pg.locator(f'#list .srow[data-k="{key}"]')
 
@@ -98,6 +104,22 @@ async def drag_tab(pg, panel, to):   # drag a panel's tab with the mouse (HTML5 
     await pg.mouse.move(x0, y0); await pg.mouse.down()
     for k in range(1, 21): await pg.mouse.move(x0 + (to[0] - x0) * k / 20, y0 + (to[1] - y0) * k / 20); await pg.wait_for_timeout(15)
     await pg.wait_for_timeout(80); await pg.mouse.up(); await pg.wait_for_timeout(300)
+
+
+async def sheets_ok(pg):   # the selector takes over the Shapes panel; Done or Esc puts it back as it was
+    host = "document.querySelector('.panelbody[data-panel=shapes]')"
+    t0 = await pg.evaluate(f"(() => {{ const h = {host}; h.scrollTop = 40; return h.scrollTop; }})()")
+    await open_list(pg)
+    g = await pg.evaluate(f"""(() => {{ const h = {host}, b = document.querySelector('#listSheet .sbody'), d = document.getElementById('listDone');
+      const top = d.getBoundingClientRect().top; b.scrollTop = b.scrollHeight;
+      return {{ hostScrolls: h.scrollHeight > h.clientHeight + 1, body: [b.scrollHeight, b.clientHeight], moved: Math.abs(d.getBoundingClientRect().top - top), inFrame: b.getBoundingClientRect().bottom <= h.getBoundingClientRect().bottom + 1 }}; }})()""")
+    check(not g['hostScrolls'] and g['moved'] < 1 and g['inFrame'] and await pg.is_hidden('#ptsGroup'),
+          f"the selector fills the panel: only its list scrolls, Done stays at the top ({g})")
+    await pg.click('#listDone'); await pg.wait_for_timeout(60)
+    t1 = await pg.evaluate(f"{host}.scrollTop")
+    check(await pg.is_visible('#ptsGroup') and await pg.is_hidden('#listSheet') and t1 == t0, f'Done puts the Shapes tab back, scrolled where it was ({t0} / {t1})')
+    await open_list(pg); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(60)
+    check(await pg.is_hidden('#listSheet') and await pg.get_attribute('#sPick', 'aria-expanded') == 'false', 'Esc closes the selector')
 
 
 async def canvas_ok(pg, what):   # the canvas fills the artwork's frame at the screen's resolution, Fit frames the shapes, a click on an outline selects
@@ -261,13 +283,14 @@ async def main():
         check(await pg.inner_text('#zsel') == 'Zoom to shape', 'one shape: Zoom to shape')
         await tick(pg, 17)
         check(await pg.inner_text('#sTitle') == '2 selected' and await pg.evaluate('window.__targets()') == ['Shape 12', 'Shape 18'], 'ticking a box adds a shape')
+        check(await pg.is_visible('#listSheet') and await pg.is_hidden('#ptsGroup') and await pg.inner_text('#listTitle') == '2 selected', 'ticking keeps the selector open, its bar saying what is selected')
+        await close_list(pg)
         await pg.click('#zsel'); v = await pg.evaluate('window.__view()'); x0, y0, x1, y1 = await pg.evaluate('window.__targetBox()')
         st = await pg.evaluate("[document.getElementById('stage').clientWidth, document.getElementById('stage').clientHeight]")
         bw, bh = (x1 - x0) * v['s'], (y1 - y0) * v['s']
         check(abs(v['x'] + (x0 + x1) / 2 * v['s'] - st[0] / 2) < 2 and abs(v['y'] + (y0 + y1) / 2 * v['s'] - st[1] / 2) < 2 and (abs(bw - (st[0] - 60)) < 2 or abs(bh - (st[1] - 60)) < 2 or abs(v['s'] - 10) < 1e-6),
               f'Zoom to shape on two shapes fills the frame with both ({bw:.0f} x {bh:.0f} in {st[0]} x {st[1]})')
-        lst = await pg.evaluate("(() => { const l = document.getElementById('list'); return l.classList.contains('open') ? l.scrollHeight - l.clientHeight : null; })()")
-        check(lst is None or lst <= 1, f'the open list is as tall as its rows: only the panel scrolls ({lst})')
+        await sheets_ok(pg)
         check(await pg.is_disabled('#kPlus') and await pg.inner_text('#sBest') == 'Best fit all', 'several: no − and +, Best fit all')
         await pg.click('#cSharp'); await ready(pg)
         o12, o18 = await by_name(pg, 'Shape 12'), await by_name(pg, 'Shape 18')
@@ -315,7 +338,7 @@ async def main():
         n0 = await pg.locator('#fillRow button.c').count()   # the color blocks (Cut out / No fill is a labelled button)
         ed = await pg.evaluate("(() => { const b = document.getElementById('editColors'); return [b.textContent.trim(), b.getAttribute('aria-label'), b.title, !!b.querySelector('svg')]; })()")
         check(ed == ['', 'Edit colors', 'Edit colors', True], f'the colors editor button is a pencil icon ({ed})')
-        await pg.click('#editColors'); check(await pg.evaluate("document.getElementById('colors').open"), 'the pencil opens the colors editor')
+        await pg.click('#editColors'); check(await pg.is_visible('#colors') and await pg.is_hidden('#fillRow') and await pg.is_visible('#colorsClose'), 'the pencil opens the colors editor in the panel, Done at the top')
         check(await pg.locator('#fillRow .opn').count() == 0, 'no opacity number on a block at 100%')
         await set_num(pg, '#palette input[data-op="0"]', 50); await pg.click('#colorsClose'); await pg.wait_for_timeout(60)
         opn = await pg.locator('#fillRow button[data-f="0"] .opn').all_inner_texts()
@@ -532,7 +555,7 @@ async def main():
         await pg.click('#sDelete'); await ready(pg)
         check(all(o['kind'] == 'region' for o in await objs(pg)) and await pg.inner_text('#sTitle') == 'All shapes', 'Delete shape removes it')
         for r in WING: await (await row(pg, idx[r])).locator('.eye').click()
-        await ready(pg)
+        await ready(pg); await close_list(pg)
         big = max(await objs(pg), key=lambda o: o['corners'])
         await click_at(pg, await pg.evaluate(f'window.__regionPoint({big["r"]})'))
         check(await pg.inner_text('#sTitle') == big['name'], f'clicking the artwork selects {big["name"]}')
@@ -687,7 +710,7 @@ async def main():
         await q.click('#fillRow button[data-f="-1"]'); rows = await q.evaluate('window.__rows()'); names = [r['name'] for r in rows]
         check(names.index('Region 10') == names.index('Region 17') + 1 and rows[names.index('Region 10')]['level'] == 1, 'cut out: listed under Region 17')
         check(await q.evaluate('window.__svg()') != bee0, 'and left out of the SVG (the hole shows what is behind)')
-        await q.locator(f'#list .srow[data-k="{i10}"]').scroll_into_view_if_needed(); await q.screenshot(path=f'{SHOTS}/bee-cutouts.png')
+        await open_list(q); await q.locator(f'#list .srow[data-k="{i10}"]').scroll_into_view_if_needed(); await q.screenshot(path=f'{SHOTS}/bee-cutouts.png'); await close_list(q)
         fsz = set()
         for t in ['source', 'shapes', 'export']:
             await q.click(f'#tab-{t}'); await q.wait_for_timeout(60)

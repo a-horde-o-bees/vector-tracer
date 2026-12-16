@@ -296,9 +296,17 @@ the canvas (drawing, picking, pointers); the panel; the Shapes tab; the Export t
   `setTab(t)` is `dock.show(t)`. A pane wider than 700 px shows its groups side by side (a container query).
 - **Fit and zoom.** `fitView()` with no target frames the box around every shape shown (`boxOf`; the whole image
   if none is), with 30 px to spare: Fit, double-click, Zoom all and opening an image. Zoom to shape frames the box
-  around the selection, at most 10x. The open target list and the colors editor's list have no height of their own:
-  the list grows with its rows and the panel scrolls; the colors editor is a flex column as tall as the window allows
-  and only its colors scroll. There is one scroller each time, never a scroller inside a scroller.
+  around the selection, at most 10x.
+- **Sheets** (full-frame views: the target list `#listSheet`, the colors editor `#colors`). A `.sheet` is a child of
+  its pane, so it moves with the pane when dockview parks and shows it. `openSheet(id, opener)` keeps the panel's
+  scroll position and the opener, adds `.on` to the sheet and `.sheeting` to the pane: the pane's other children are
+  hidden, the pane becomes a column the height of the frame, and the panel body stops scrolling
+  (`.panelbody:has(> .pane.sheeting)`), so the sheet's `.shead` (title, buttons, Done) stays put and only its `.sbody`
+  scrolls. `closeSheet(id)` undoes it, scrolls the panel back and returns the focus. Esc closes the sheet in the
+  panel in front (`frontSheet`), even from a field in it. Picking a row's body in the list closes it (a choice made);
+  ticking, the eye and dragging keep it open. The colors editor used to be a modal `<dialog>`; the guide overlay
+  still is one. Choices as text (a fold in Export) was removed: the working file carries the same choices with the
+  image.
 - **The canvas follows its frame.** A `ResizeObserver` on the stage sizes the canvas to the frame times the device
   pixel ratio and moves the view by half the change, so the picture keeps its centre; a 0 x 0 size (the stage
   parked for a moment while dockview rebuilds a layout) is ignored.
@@ -321,13 +329,13 @@ the canvas (drawing, picking, pointers); the panel; the Shapes tab; the Export t
 - **Guide.** The Guide link opens `guide.html` in a new tab; a single-file build opens its embedded copy from a
   Blob; if `window.open` returns nothing, the guide shows in a dialog (an iframe).
 - **Groups.** Source: Vector Tracer file (Open working file, `workNote`), Image, Show, Detection. Export: Vector Tracer
-  file (Choices as text, Save working file), Canvas (frame, square, padding, close seams), SVG export (stats, the
+  file (Save working file), Canvas (frame, square, padding, close seams), SVG export (stats, the
   SVG-only options, Copy / Save SVG, size), Image export. A group's button is in a `.foot` row, its last child
   (the UI test checks it). Close seams went to Canvas, not SVG export, because the image is drawn from the same SVG
   and seams show in it too; decimals, minify, ids, title and the inherited color do not reach the image.
 - **Image export** (`src/raster.js` for the numbers, `imageOf()` in app.js for the drawing). The settings live in
   the export options as `X.raster` (`readRaster` validates; absent = defaults), so the working file, the browser
-  autosave, `carryInk` / `carryRegions` and Choices as text carry them with no extra code; `svgText` and
+  autosave, and `carryInk` / `carryRegions` carry them with no extra code; `svgText` and
   `svgRegions` never read them, so no SVG changes. `rasterBox` gives the box (null w / h: the frame's own size;
   with `match`, h follows w), `placeArt` the artwork's place (fit, centred, margin = % of the limiting side,
   taken off every side), `rasterSvg` rewrites the root's `viewBox`/`width`/`height` so the SVG *is* the whole

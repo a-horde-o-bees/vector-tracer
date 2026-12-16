@@ -70,11 +70,9 @@
     <div class="empty">Open an image to see its shapes.</div>
     <div class="group">
       <div class="target">
-        <button id="sPick" aria-expanded="false" aria-controls="list" title="Choose what your changes apply to"><span id="sTitle">All shapes</span><span class="caret" aria-hidden="true">▾</span></button>
+        <button id="sPick" aria-expanded="false" aria-controls="listSheet" title="Choose what your changes apply to"><span id="sTitle">All shapes</span><span class="caret" aria-hidden="true">▾</span></button>
         <button id="zsel" class="small" title="Zoom to the selected shape">Zoom to shape</button>
       </div>
-      <div class="slist" id="list" role="listbox" aria-label="Shapes, top layer first" aria-multiselectable="true"></div>
-      <div class="row listops" id="listOps" hidden><button id="joinGo" class="small" title="Join the ticked regions into one shape (they must touch)">Join</button><button id="sDelete" class="small" title="Delete the ticked shape you made; its regions stay">Delete shape</button></div>
       <div class="warn" id="allWarn">Changes here replace each shape's own settings.</div>
       <div class="lineinfo" id="lineInfo" hidden></div>
     </div>
@@ -100,17 +98,20 @@
       <div class="section-title">Show</div>
       <div class="row" id="toggles" role="group" aria-label="What is drawn"></div>
     </div>
+    <div class="sheet" id="listSheet" role="region" aria-label="Choose shapes" tabindex="-1">
+      <div class="shead"><span class="stitle" id="listTitle">All shapes</span><span class="row listops" id="listOps" hidden><button id="joinGo" class="small" title="Join the ticked regions into one shape (they must touch)">Join</button><button id="sDelete" class="small" title="Delete the ticked shape you made; its regions stay">Delete shape</button></span><button id="listDone" class="primary small" title="Back to the shape's settings (Esc)">Done</button></div>
+      <div class="sbody"><div class="slist open" id="list" role="listbox" aria-label="Shapes, top layer first" aria-multiselectable="true"></div></div>
+    </div>
+    <div class="sheet" id="colors" role="region" aria-labelledby="colorsTitle" tabindex="-1">
+      <div class="shead"><span class="stitle" id="colorsTitle">Colors</span><button id="addColor" class="small">Add color</button><button id="resetColors" class="small" title="Back to the colors found in the image">Reset colors</button><button id="colorsClose" class="primary small" title="Back to the shape's settings (Esc)">Done</button></div>
+      <div class="sbody"><div class="pal" id="palette"></div></div>
+    </div>
   </section>
 
   <section class="pane" id="pane-export">
     <div class="empty">Open an image to export it.</div>
     <div class="group" id="workGroup">
       <div class="section-title">%APP_NAME% file</div>
-      <details class="astext">
-        <summary>Choices as text</summary>
-        <div class="row" style="margin:8px 0 6px"><button id="cpSettings" class="small" title="Copy your choices, without the image">Copy</button><button id="ldSettings" class="small" title="Apply pasted choices to the open image">Load pasted text</button></div>
-        <textarea id="settingsBox" placeholder="Paste choices here, then Load" aria-label="Choices as text"></textarea>
-      </details>
       <div class="foot"><button id="svWork" title="Download the image and every choice in one file, to open again later">Save working file</button></div>
     </div>
     <div class="group" id="canvasGroup">
@@ -152,11 +153,6 @@
     </div>
   </section>
 </div>
-<dialog id="colors" aria-labelledby="colorsTitle">
-  <div class="head"><h2 id="colorsTitle">Colors</h2><button id="colorsClose">Done</button></div>
-  <div class="pal" id="palette"></div>
-  <div class="row"><button id="addColor">Add color</button><button id="resetColors" title="Back to the colors found in the image">Reset colors</button></div>
-</dialog>
 <dialog id="guideBox" class="guidebox" aria-label="Guide">
   <div class="head"><h2>Guide</h2><button id="guideClose">Close</button></div>
   <iframe id="guideFrame" title="Guide"></iframe>

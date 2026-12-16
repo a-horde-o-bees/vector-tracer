@@ -162,7 +162,7 @@ function start(T, saved, detect, old = null) {
     const find = k => k === ALL || k === BG ? k : RM ? shapes.find(o => (o.kind === 'shape' ? `s${o.id}` : `r${o.r}`) === k) : shapes[k];
     const t = oldSel.map(find).filter(Boolean); if (t.length) targets = new Set(t);
     sel = single();
-  } else openList(false);
+  } else { openList(false); closeSheets(); }
   // pictures: the source, a light grayscale of it (so the vector stands out), and the traced ink (for the noise view)
   const mk = (data) => { const c = document.createElement('canvas'); c.width = D.crop.w; c.height = D.crop.h; c.getContext('2d').putImageData(new ImageData(data, D.crop.w, D.crop.h), 0, 0); return c; };
   srcImg = mk(new Uint8ClampedArray(D.rgba));
@@ -811,18 +811,48 @@ function renderList() {
   $('list').innerHTML = h + '<div class="lend" aria-hidden="true">Bottom</div>';
   layerDnd.bind([...$('list').querySelectorAll('.lblock')], tops);
 }
-function openList(open) {
-  $('list').classList.toggle('open', open); $('sPick').setAttribute('aria-expanded', open);
-  if (open) { renderList(); const b = $('list').querySelector('.srow.on:not(.special)'); if (b) b.scrollIntoView({ block: 'nearest' }); }
+// ---- sheets: a view that takes over its panel's frame (the shape selector, the colors editor). Its
+// buttons and Done are in a bar at the top; the rest fills the frame and scrolls. Closing it puts the panel back as it
+// was: the panel's own groups, scrolled where they were, and the focus on what opened it.
+const sheetWas = new Map();   // pane -> { top, opener }
+const hostOf = pane => pane.parentElement && pane.parentElement.classList.contains('dhost') ? pane.parentElement : null;
+const sheetOn = id => $(id).classList.contains('on');
+function openSheet(id, opener) {
+  const sh = $(id), pane = sh.closest('.pane'), cur = pane.querySelector(':scope > .sheet.on');
+  if (cur === sh) return;
+  if (!sheetWas.has(pane)) { const h = hostOf(pane); sheetWas.set(pane, { top: h ? h.scrollTop : 0, opener }); }
+  if (cur) cur.classList.remove('on');
+  sh.classList.add('on'); pane.classList.add('sheeting'); sh.querySelector('.sbody').scrollTop = 0;
+  sh.focus({ preventScroll: true });
 }
-$('sPick').onclick = () => { if (M) openList(!$('list').classList.contains('open')); };
+function closeSheet(id) {
+  const sh = $(id); if (!sh.classList.contains('on')) return;
+  const pane = sh.closest('.pane'), was = sheetWas.get(pane) || { top: 0 };
+  sh.classList.remove('on'); pane.classList.remove('sheeting'); sheetWas.delete(pane);
+  if (id === 'listSheet') { $('sPick').setAttribute('aria-expanded', 'false'); }
+  const h = hostOf(pane); if (h) h.scrollTop = was.top;
+  const o = was.opener && (was.opener.isConnected ? was.opener : was.opener.id && $(was.opener.id));
+  if (o && h && h.contains(o)) o.focus({ preventScroll: true });
+}
+function closeSheets() { for (const sh of document.querySelectorAll('.sheet.on')) closeSheet(sh.id); }
+// the one sheet open in a panel that is in front (for Esc)
+const frontSheet = () => [...document.querySelectorAll('.sheet.on')].find(sh => { const p = sh.closest('.pane'); return hostOf(p) && dock.visible(p.id.slice(5)); }) || null;
+
+function openList(open) {
+  $('sPick').setAttribute('aria-expanded', open);
+  if (!open) { closeSheet('listSheet'); return; }
+  renderList(); openSheet('listSheet', $('sPick'));
+  const b = $('list').querySelector('.srow.on:not(.special)'); if (b) b.scrollIntoView({ block: 'nearest' });
+}
+$('sPick').onclick = () => { if (M) openList(!sheetOn('listSheet')); };
+$('listDone').onclick = () => openList(false);
 const keyOf = el => { const k = el.closest('.srow').dataset.k; return k === ALL || k === BG ? k : shapes[+k]; };
 $('list').addEventListener('click', e => {
   if (!M || e.target.closest('.handle')) return;
   const r = e.target.closest('.srow'); if (!r) return;
   const eye = e.target.closest('.eye'); if (eye) { setHidden(keyOf(eye), null); return; }
   const t = keyOf(r);
-  if (e.target.matches('input[type=checkbox]')) toggleTarget(t); else selectOnly(t);
+  if (e.target.matches('input[type=checkbox]')) toggleTarget(t); else { selectOnly(t); openList(false); }
 });
 // dragging a block by its handle changes the layer order (src/ui/layerdrag.js: mouse, touch, pen and keyboard, with a
 // line where it will go); ↑ and ↓ on a focused handle move it one layer at once
@@ -866,7 +896,7 @@ function selectOnly(t, zoom) {
   targets = new Set([t || ALL]); sel = single(); selLine = null; autoLine(); lowerFirst();
   if (zoom && sel) fitView(sel);
   renderAll(); draw();
-  const r = $('list').querySelector('.srow.on'); if (r && $('list').classList.contains('open')) r.scrollIntoView({ block: 'nearest' });
+  const r = $('list').querySelector('.srow.on'); if (r && sheetOn('listSheet')) r.scrollIntoView({ block: 'nearest' });
 }
 function toggleTarget(t) {
   if (t === ALL) { selectOnly(ALL); return; }
@@ -883,12 +913,12 @@ function stepSel(d) {   // the background first, then the shown shapes, top laye
   selectOnly(t, t !== BG);
 }
 function changed() { for (const o of targetObjs()) o.cache = null; saveLocal(); renderAll(); renderSize(); draw(); }
-function renderAll() { renderTarget(); if ($('list').classList.contains('open')) renderList(); renderPoints(); renderCorners(); renderFill(); totals(); }
+function renderAll() { renderTarget(); if (sheetOn('listSheet')) renderList(); renderPoints(); renderCorners(); renderFill(); totals(); }
 
 function renderTarget() {
   if (!M) return;
   const objs = targetObjs();
-  $('sTitle').textContent = isAll() ? ('All shapes') : selBg() ? 'Background' : sel ? nameOf(sel) + (sel.hidden ? ' (hidden)' : '') : `${targets.size} selected`;
+  $('sTitle').textContent = $('listTitle').textContent = isAll() ? ('All shapes') : selBg() ? 'Background' : sel ? nameOf(sel) + (sel.hidden ? ' (hidden)' : '') : `${targets.size} selected`;
   $('allWarn').hidden = !isAll();
   $('zsel').disabled = !isAll() && !objs.length;
   $('zsel').textContent = isAll() ? 'Zoom all' : 'Zoom to shape';
@@ -1017,9 +1047,8 @@ function renderPalette() {
   $('xInherit').innerHTML = '<option value="-1">None</option>' + palette.map((c, i) => `<option value="${i}" ${X().inherit === c ? 'selected' : ''}>${esc(c.hex)}</option>`).join('');
   renderSize();
 }
-function openColors() { renderPalette(); const d = $('colors'); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
-$('colorsClose').onclick = () => $('colors').close();
-$('colors').addEventListener('click', e => { if (e.target === $('colors')) $('colors').close(); });
+function openColors() { renderPalette(); openSheet('colors', $('editColors')); }
+$('colorsClose').onclick = () => closeSheet('colors');
 function infillOn() { if (!show.infill) { show.infill = true; show.diff = false; renderShow(); } }
 function colorsChanged() { infillOn(); saveLocal(); renderPalette(); renderAll(); renderSize(); draw(); }
 $('palette').addEventListener('input', e => { const o = e.target.dataset.op;
@@ -1039,7 +1068,7 @@ $('joinGo').onclick = () => {
   if (!RM || !connected(M, regs)) return;
   const o = joinRegions(M, regs); dense(o); targets = new Set([o]); sel = o; selLine = null;
   const t0 = performance.now(); recompute(); afterFit(() => { window.__timing.join = Math.round(performance.now() - t0); });
-  infillOn(); $('workNote').textContent = ''; changed(); if ($('list').classList.contains('open')) renderList();
+  infillOn(); $('workNote').textContent = ''; changed(); if (sheetOn('listSheet')) renderList();
 };
 $('sDelete').onclick = () => {
   const mine = targetObjs().filter(o => o.kind === 'shape'); if (!RM || !mine.length) return;
@@ -1175,11 +1204,6 @@ function loadChoices(o) {
   applySettings(M, o, true); for (const q of shapes) if (q.built && !q.scanned) { q.scanBest(); q.place(); }
   saveLocal(); syncExport(); renderPalette(); renderAll(); draw(); lowerStart(); return '';
 }
-$('cpSettings').onclick = e => { if (ready) copyText(JSON.stringify(choices(), null, 1), e.currentTarget); };
-$('ldSettings').onclick = e => { const b = e.currentTarget; if (!ready) return;
-  try { const o = JSON.parse($('settingsBox').value), note = loadChoices(o); b.textContent = 'Loaded'; $('workNote').textContent = [note, pinNote(pinsIn(o))].filter(Boolean).join(' '); }
-  catch (err) { b.textContent = 'Not valid choices'; }
-  setTimeout(() => { b.textContent = 'Load pasted text'; }, 1500); };
 
 // ---- choosing and dropping files
 $('pickImage').onclick = () => $('imageFile').click();
@@ -1211,6 +1235,7 @@ $('guideBox').addEventListener('click', e => { if (e.target === $('guideBox')) $
 
 // ---- keys
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !document.querySelector('dialog[open]') && !layerDnd.dragging) { const sh = frontSheet(); if (sh) { e.preventDefault(); if (sh.id === 'listSheet') openList(false); else closeSheet(sh.id); return; } }
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || !ready || document.querySelector('dialog[open]')) return;
   if (e.target.closest && e.target.closest('.handle, .dv-tab, .dv-sash, .dv-tabs-and-actions-container')) return;
   if (e.key === 'ArrowRight') { stepSel(1); return; } if (e.key === 'ArrowLeft') { stepSel(-1); return; }

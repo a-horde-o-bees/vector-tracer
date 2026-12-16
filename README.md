@@ -103,7 +103,8 @@ shows its groups side by side.
   (fit tolerance: a refit; corner rounding: corners found again, then a refit; the other two: a trace again), 350 ms
   after the last step, and keeps each shape's choices wherever they still apply.
 - **Shapes:**
-  - *The target selector* says what changes apply to. Open it for the list: All shapes, Background, then every
+  - *The target selector* says what changes apply to. Open it for the list, which takes over the panel's frame (see
+    *Full-frame views* below): All shapes, Background, then every
     shape (or, for several colors, every region and your shapes) in layer order, top first (as in drawing apps; the
     list says Top and Bottom at its ends). A cut-out (a shape inside another with no fill: a hole in it) is listed
     indented under that shape, joined to it by an elbow line, with no handle, and moves with it (they drag as one
@@ -111,10 +112,10 @@ shows its groups side by side.
     where it will land: mouse, touch (hold, then drag), the arrow keys on a focused handle for one layer at once, or
     Space, arrows, Space), a checkbox (several can be ticked),
     the name, its fill color and an eye (show or hide; a hidden row stays in place, dimmed, and a selected hidden
-    shape is drawn dashed). Clicking a row's body selects just that one. All shapes is the default and says that a
+    shape is drawn dashed). Clicking a row's body selects just that one and closes the list; ticking keeps it open. All shapes is the default and says that a
     change there replaces each shape's own settings. Clicking the artwork still selects (and steps through) what is
-    under the cursor; ← and → step through the shapes. Zoom to shape sits next to it and frames the selected shapes so they fill the artwork (Zoom all with All shapes: every shape shown, as Fit). The open list is as long as its rows: the panel scrolls, not the list. For several colors, Join (the
-    ticked regions, when they all touch) and Delete shape (your shapes) are under the list, and the line picked on
+    under the cursor; ← and → step through the shapes. Zoom to shape sits next to it and frames the selected shapes so they fill the artwork (Zoom all with All shapes: every shape shown, as Fit). For several colors, Join (the
+    ticked regions, when they all touch) and Delete shape (your shapes) are in the list's top bar, and the line picked on
     the artwork is named ("Line 2 of 5 picked").
   - *Points:* − and + (one shape, or the picked line) around the count; below them % match and Best fit (lit at best
     fit; Best fit all with several or All shapes selected, which also finishes fitting that was stopped).
@@ -123,13 +124,15 @@ shows its groups side by side.
   - *Fill:* the colors as blocks (a color under 100% opacity shows the percentage on its block); *Cut out of shape N*
     for a shape inside another (a hole in the shape it is inside, the only shape it can be cut out of; a color makes it
     a layer of its own, placed above that shape) or *No fill* for others; and a pencil, which opens the colors editor
-    (change a color or its opacity, add, remove, reset to the colors found; it is as tall as its colors, up to the
-    window, and only the colors scroll).
+    (change a color or its opacity, add, remove, reset to the colors found), a full-frame view as well.
+  - *Full-frame views:* the target list and the colors editor take over the Shapes panel's frame instead of opening
+    inside it: a bar at the top with their buttons and Done, and the rest filling the frame and scrolling on its own,
+    so the buttons never scroll away (on a phone too). Done or Esc puts the panel back as it was, scrolled where it
+    was.
   - *Show:* Outline, Points, Infill, Noise (where vector and source differ; Infill and Noise take turns).
 - **Export:** four groups; a group's settings belong to the output its button makes, and that button sits at the
   bottom of the group:
-  - *Vector Tracer file:* Choices as text (folded: copy the choices without the image, or paste and load them), then
-    Save working file.
+  - *Vector Tracer file:* Save working file.
   - *Canvas* (shared by every output): the frame (same as the source, or tight around the shapes), square, padding,
     and for several colors close seams (it changes how the image looks too).
   - *SVG export:* points in total, shapes shown, hidden and adjusted; title; a color that inherits the page's text

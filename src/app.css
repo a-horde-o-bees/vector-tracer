@@ -141,7 +141,7 @@ details summary { cursor: pointer; font-size: var(--fs-m); }
 #sPick { flex: 1; justify-content: space-between; font-size: var(--fs-l); font-weight: 600; padding: 6px 10px; text-align: left; }
 #sPick .caret { color: var(--text-secondary); font-size: var(--fs-s); }
 #sPick[aria-expanded="true"] .caret { transform: rotate(180deg); }
-.slist { display: none; flex-direction: column; gap: 2px; position: relative; border: 1px solid var(--border); border-radius: 8px; padding: 4px; margin-top: 6px; background: var(--surface-0); }
+.slist { display: none; flex-direction: column; gap: 2px; position: relative; border: 1px solid var(--border); border-radius: 8px; padding: 4px; background: var(--surface-0); }
 .slist.open { display: flex; }
 .srow { display: grid; grid-template-columns: 18px 20px minmax(0, 1fr) 18px 26px; gap: 6px; align-items: center; padding: 3px 4px 3px 2px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; font-size: var(--fs-m); user-select: none; -webkit-user-select: none; }
 .srow:hover { border-color: var(--border); background: var(--surface-1); }
@@ -207,14 +207,11 @@ button.best.on { background: var(--series-1); border-color: var(--series-1); col
 .drop.over .box { border-color: var(--series-1); background: var(--band); }
 .stage.over::after { content: "Drop to open"; position: absolute; inset: 10px; border: 2px dashed var(--series-1); border-radius: 12px; background: var(--band); display: flex; align-items: center; justify-content: center; font-size: var(--fs-l); color: var(--text-primary); pointer-events: none; }
 
-/* dialogs: the colors editor and the guide (when it cannot open in a tab) */
+/* dialogs: the guide (when it cannot open in a tab) */
 dialog { border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; background: var(--surface-1); color: var(--text-primary); font: var(--fs-m)/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
 dialog::backdrop { background: rgba(0,0,0,.35); }
 dialog .head { margin-bottom: 12px; }
-dialog#colors { width: min(460px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: hidden; }
-dialog#colors[open] { display: flex; flex-direction: column; }
-/* the colors take the dialog's height, up to the window's, and are the one thing that scrolls */
-.pal { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.pal { display: flex; flex-direction: column; gap: 5px; }
 .pal .chip { display: grid; grid-template-columns: 34px 66px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; border: 1px solid var(--border); border-radius: 7px; padding: 4px 6px; }
 .pal input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: none; cursor: pointer; }
 .pal .hex { font: var(--fs-s) ui-monospace, monospace; }
@@ -228,9 +225,21 @@ dialog.guidebox iframe { flex: 1; width: 100%; border: 1px solid var(--border); 
 /* groups: the button that acts on a group sits at its bottom */
 .foot { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
 .group > .section-title + .foot { margin-top: 0; }
-.astext summary { color: var(--text-secondary); font-size: var(--fs-s); }
-.astext[open] { margin-bottom: 2px; }
 #stats { margin-bottom: 10px; gap: 4px 14px; }
 input[type=color] { width: 34px; height: 28px; padding: 1px 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); cursor: pointer; }
 #iFormat button { min-width: 54px; justify-content: center; }
 #iFormat button:disabled { text-decoration: line-through; }
+
+/* sheets: the shape selector and the colors editor take over their panel's frame. Their buttons and
+   Done sit in a bar at the top that never scrolls away; the rest fills the frame and is the one thing that scrolls.
+   Done (or Esc) puts the panel back as it was, scrolled where it was. */
+.sheet { display: none; }
+.panelbody:has(> .pane.sheeting) { overflow: hidden; }
+.panelbody > :is(#pane-source, #pane-shapes, #pane-export).sheeting { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding-bottom: 12px; columns: auto; }
+.pane.sheeting > :not(.sheet.on) { display: none !important; }
+.sheet.on { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; outline: none; }
+.shead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.shead .stitle { flex: 1 1 8em; min-width: 0; font-size: var(--fs-l); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shead .listops { flex-wrap: nowrap; }
+.sbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+.sbody > .slist { flex: none; }
