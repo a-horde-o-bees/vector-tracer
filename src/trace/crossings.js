@@ -143,6 +143,24 @@ export function sideFit(S, skip = SKIP) {
   return null;
 }
 
+// A side read close in, to be carried on a few px past its clean dots (to a corner): from skip px out to REACH (8
+// if that does not fit), as a straight line, or a quadratic where that is closer to the dots. A longer read or a
+// cubic would follow the dots as well and point worse at the near end, where a bend further along tilts it.
+// short: the side is all there is between two corners; what there is of it (SHORT_SPAN px at least) is read as a
+// straight line when it is too short for more. Returns as sideFit does, or null.
+export const SHORT_SPAN = 1.5;
+export function nearFit(S, skip = SKIP, short = false, reaches = [REACH, 8]) {
+  for (const r of reaches) {
+    const U = S.filter(([s]) => s >= skip && s <= skip + r), span = U.length ? U[U.length - 1][0] - U[0][0] : 0, full = U.length >= 8 && span >= MIN_SPAN + 2;
+    if (!full && !(short && U.length >= 6 && span >= SHORT_SPAN)) return null;
+    const tries = (full ? [1, 2] : [1]).map(deg => { const V = U.map(q => q.slice()), f = fitCurve(V, deg); return f && { f, V, deg, rms: rmsOf(f, V) }; }), top = tries[tries.length - 1];
+    if (!top || !fits(top.f, top.V)) continue;
+    const t = tries[0] && fits(tries[0].f, tries[0].V) && tries[0].rms <= top.rms * SAME_RMS + 0.005 ? tries[0] : top;
+    const u = t.V[0][0], d = t.f.d(u), l = Math.hypot(d[0], d[1]) || 1; return { P: t.f.at(u), T: [-d[0] / l, -d[1] / l], at: t.f.at, d: t.f.d, u, deg: t.deg, reach: r };
+  }
+  return null;
+}
+
 // One curve through the clean dots either side of a gap: S1 and S2 are the two sides (as from `outward`, each
 // measured from its own meeting point), read from skip1 and skip2 px out to the first of LONG_REACHES over which one
 // curve of degree 1, 2 or 3 fits both together (FIT_RMS, FIT_WORST). The gap itself has no dots: the curve is held

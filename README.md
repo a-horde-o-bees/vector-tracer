@@ -240,6 +240,7 @@ multi-color images through the old stacked path). Corners are checked twice: wit
 are exactly the Python reference's; as used, against the recorded `test/fixtures/<image>.junctions.json.gz`. The regions model is tested on the bee and on
 synthetic images (`split`, `three`, `stripe`, `hole`): shared lines identical on both sides, closed outlines,
 meeting points dissolving when regions are joined, lines running smoothly through meeting points, working files.
+Drawn corners and thin tips are checked against the source drawings' own points (`tips.test.mjs`).
 A refit after a corner change (or a pin, which the fitter still supports though the page no longer offers it), a
 fit done in a worker and the counts below best fit worked out in a worker are checked to be identical to a fresh fit
 on the page. `node tools/make_svg_fixtures.mjs` re-records the best-fit SVGs and the junctions after a deliberate change of rule. `python3 reference/make_fixtures.py`
@@ -255,7 +256,8 @@ one's best fit to where it stands. See `docs/NOTES.md` for how it all fits toget
   components, ellipse fitting as OpenCV computes them; color regions; `trace.js` puts ink together;
   `planar.js` cuts a multi-color image into regions, edges and meeting points; `crossings.js` reads which lines
   run on through a meeting point, past where the colors blend; `strip.js` reads the two edges of a strip too thin
-  for the map from its pixels; `shallow.js` rebuilds crossings at a shallow angle and the thin lenses between them)
+  for the map from its pixels; `shallow.js` rebuilds crossings at a shallow angle and the thin lenses between them;
+  `tips.js` finds drawn corners and sharp tips where their two edges meet and divides the line there)
 - `src/regionmodel.js`: the regions model (shown lines, meeting points, joining, shared fits, SVG, working file)
 - `src/raster.js`: image export settings, the output box and where the artwork goes in it; `src/name.js`: the
   product name

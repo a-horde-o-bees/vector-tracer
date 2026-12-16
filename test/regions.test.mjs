@@ -103,7 +103,9 @@ test('split disc: joining the halves dissolves both meeting points; the outline 
 
 test('three colors: the disc edge and the square edge run straight through; the split line ends at a corner', async () => {
   const M = await model('three'), T = throughs(M), J = joints(M);
-  assert.equal(M.anchors.size, 4); assert.equal(T.length, 4, 'one line runs through each meeting point');
+  const corners = [...M.anchors].filter(v => M.hard.has(v));   // the square's own corners divide its edge too (src/trace/tips.js)
+  assert.equal(M.anchors.size - corners.length, 4, 'four meeting points'); assert.equal(corners.length, 4, 'and the four corners of the square');
+  assert.equal(T.length, 4, 'one line runs through each meeting point');
   for (const t of T) assert.ok(t.turn < 1.0, `${t.key} kinks ${t.turn.toFixed(2)}°`);
   const corner = J.filter(j => j.kind === 'corner'); assert.ok(corner.length >= 6);
   for (const j of corner) assert.ok(j.turn > 20, `${j.o.name} has a corner of only ${j.turn.toFixed(2)}° at ${j.at}`);

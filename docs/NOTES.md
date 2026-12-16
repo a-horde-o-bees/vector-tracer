@@ -287,24 +287,27 @@ junction.
 
 | image | joints | mean px | max px | off | missed | kink | corner | junction | through | picture | far | source picture |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| airplane | 101 | 0.075 | 0.73 | 0 | 0 | 0 | 2 | 0 | 1 | 0.243 | 2 | 0.055 |
-| bee | 220 | 0.081 | 0.76 | 0 | 0 | 1 | 0 | 0 | 0 | 0.782 | 18 | 0.507 |
-| compass | 122 | 0.057 | 1.17 | 9 | 12 | 1 | 8 | 0 | 2 | 6.719 | 39 | 0.065 |
-| gear | 51 | 0.052 | 0.15 | 0 | 0 | 0 | 0 | 0 | 0 | 0.171 | 0 | 0.051 |
-| house | 83 | 0.043 | 0.70 | 0 | 0 | 0 | 4 | 0 | 1 | 0.183 | 2 | 0.066 |
-| key | 17 | 0.065 | 0.34 | 0 | 0 | 0 | 1 | 0 | 0 | 0.190 | 4 | 0.039 |
-| owl | 126 | 0.070 | 1.39 | 5 | 7 | 2 | 2 | 3 | 5 | 0.425 | 60 | 0.074 |
-| rainbow | 43 | 0.062 | 0.21 | 0 | 0 | 0 | 0 | 0 | 0 | 0.408 | 8 | 0.060 |
-| rocket | 83 | 0.062 | 0.76 | 0 | 4 | 1 | 5 | 0 | 1 | 0.266 | 22 | 0.061 |
-| sailboat | 52 | 0.040 | 1.38 | 2 | 3 | 4 | 0 | 0 | 0 | 0.269 | 100 | 0.027 |
+| airplane | 96 | 0.081 | 0.73 | 0 | 0 | 0 | 0 | 0 | 0 | 0.273 | 2 | 0.055 |
+| bee | 214 | 0.081 | 0.76 | 0 | 0 | 1 | 0 | 0 | 0 | 0.804 | 23 | 0.507 |
+| compass | 100 | 0.048 | 1.13 | 4 | 5 | 1 | 1 | 0 | 2 | 6.703 | 31 | 0.065 |
+| gear | 58 | 0.039 | 0.17 | 0 | 0 | 0 | 0 | 0 | 0 | 0.133 | 0 | 0.051 |
+| house | 79 | 0.03 | 0.7 | 0 | 0 | 0 | 0 | 0 | 1 | 0.173 | 2 | 0.066 |
+| key | 20 | 0.045 | 0.33 | 0 | 0 | 0 | 0 | 0 | 0 | 0.115 | 0 | 0.039 |
+| owl | 127 | 0.075 | 1.39 | 5 | 7 | 2 | 2 | 4 | 5 | 0.452 | 84 | 0.074 |
+| rainbow | 46 | 0.063 | 0.25 | 0 | 0 | 0 | 0 | 0 | 0 | 0.426 | 3 | 0.06 |
+| rocket | 89 | 0.068 | 0.7 | 0 | 0 | 0 | 0 | 0 | 2 | 0.329 | 9 | 0.061 |
+| sailboat | 54 | 0.042 | 1.38 | 2 | 3 | 4 | 0 | 0 | 0 | 0.282 | 100 | 0.027 |
 | umbrella | 70 | 0.069 | 1.39 | 2 | 4 | 2 | 0 | 0 | 2 | 0.283 | 4 | 0.031 |
 
-Along a line the fit is right everywhere: 0.04 to 0.08 px. Every finding was looked at in its overlay, and they are
-four things, each at the last few pixels before a corner or a meeting point:
+Along a line the fit is right everywhere: 0.03 to 0.08 px. Before corners and tips were read (below) every finding
+was looked at in its overlay, and they were four things, each at the last few pixels before a corner or a meeting
+point. The first and the last are now handled; the middle two are what the table still shows:
 
-- **A sharp tip cut short.** Two edges closing to a point are followed until they are about 2 px apart and joined
-  there with a round end. The compass's eight spikes lose 4 px each (2.3 px the short ones), the owl's feet 3.7 px
-  and the notch between its brows over 4 px, the rocket's fins 1.9 px and its crescent 1.8 px.
+- **A sharp tip cut short** (handled on the compass's spikes and needle and the rocket's fins and crescent; the
+  owl's feet and brows are not read yet, and its off 5 and missed 7 stand). Two
+  edges closing to a point are followed until they are about 2 px apart and joined there with a round end. The
+  compass's eight spikes lost 4 px each (2.3 px the short ones), the owl's feet 3.7 px and the notch between its
+  brows over 4 px, the rocket's fins 1.9 px and its crescent 1.8 px.
 - **An edge leaving another at a shallow angle.** Each sail of the boat leaves the mast's edge along it; the white
   wedge between them is under 2 px wide for 30 px, and the fit starts it 30 px late. The same at the umbrella's top
   (three shapes leave one point along the same curve) and the owl's ear tufts. This is the bee's shallow crossing
@@ -312,20 +315,78 @@ four things, each at the last few pixels before a corner or a meeting point:
 - **A hook where an edge ends on another.** The last pixel or two of the ending edge bend along the edge it meets:
   1 to 1.4 px off and a bend of 11 to 46 degrees in the edge running through (rocket, airplane, owl, umbrella, the
   house's chimney, the compass's needle on its hub).
-- **A drawn corner rounded.** 4 of the house's 16 window corners (0.7 px), two 70 degree corners of the airplane,
-  one step of the key, the rocket's nose.
+- **A drawn corner rounded** (handled). 4 of the house's 16 window corners (0.7 px), two 70 degree corners of the
+  airplane, one step of the key, the rocket's nose.
 
 In all four the lines either side are right and the true point is where they meet when carried on; the fit follows
 the dots instead, and the dots there are blends of three colours or of a strip too thin to have a flat pixel. That is
 the case for fitting each curve whole from its clean dots and taking corners, tips and meeting points from where the
-curves intersect (not built yet).
+curves intersect: built for corners and tips (next section), not yet for the two kinds at meeting points.
 
 Two more things the table shows:
 
 - The compass's face is `#f5f8fa` on a white ground, 13 units from white. That is inside the colour tolerance (28),
   so it is painted white: nothing in the edge figures, 6.7 in the picture.
-- The fit's picture score is 3 to 7 times the source's even where there is no finding (gear 0.171 against 0.051).
+- The fit's picture score is 3 to 7 times the source's even where there is no finding (gear 0.133 against 0.051).
   That is edges 0.05 to 0.15 px off over whole stretches, each too small for the edge figures to flag.
+
+### Corners and tips
+
+`src/trace/tips.js` (`sharpenCorners`, in `traceRegions` after the shallow crossings and before the through
+lines). The map cuts every corner: where two edges of a shape close to a point the strip between them gets too thin
+to hold a flat pixel, and the traced line leaves both edges early and rounds across, a fraction of a pixel at a
+right angle, four pixels at the tip of a thin spike. The fitter then had to find the corner again in rounded dots
+(`prep.js` `corners`, `bends`, `junctions`) and lost some.
+
+- **Where.** A line's turn at each dot is measured between chords 3 px either way; the sharpest dot of each bend of
+  30 degrees or more is looked at. Each of the two edges is read close in (`nearFit` in crossings.js: its dots from
+  where the other edge is 2 px away, 12 px on or to the next bend, as a straight line, or a quadratic where that
+  is closer) and carried on; the corner is where the two meet. A longer read or a cubic follows the dots as well
+  and points worse at the near end. A side between two corners only a few px apart is read as a straight line
+  from what there is of it (the key's bit, the airplane's 7.5 px window ends).
+- **Drawn sharp, or rounded.** A rounding of radius r passes r (1 / sin(half the angle) - 1) inside where its edges
+  meet. The traced dots of a corner drawn sharp come as near that point as a rounding of 2 px would, or nearer
+  (measured: 0.02 to 1.5 px); the bee's true roundings come out at 2.6 px and more, and stay as dots for the fitter
+  to round. A check that an edge does not bend on its way to the corner was tried and dropped: it turned away true
+  corners between curved edges (the key) and this rule needs no help.
+- **Thin tips** (under 60 degrees) cannot be judged by their dots: the map stops where a tip is about 2 px wide,
+  rounded or not, and the dots there sit up to half a pixel inside the true edges. The tip is read from the pixels
+  instead (`tipRead`): each pixel near it is a mix of the tip's color and the one around it (taken from the pixels
+  just inside and just past the tip, since a region's own color is an average), and the amount of the tip's color
+  across its axis is its width there and its middle. The width falls to nothing at the point. Where the tip is too
+  thin to fill a pixel that fall is blurred, so the point is where the straight fall of the widths before it (3 px
+  wide down to 1) reaches zero. A tip drawn rounded is short of that straight fall, and what it is short of adds up
+  to the area its rounding cut off: over a 1.2 px rounding's worth, it is left as traced (the airplane's tail tips,
+  1.7 px roundings). The color is summed over area with the pixels interpolated; sampling along lines across the
+  axis rippled by 0.13 px on a diagonal tip, and spreading each pixel's share evenly over its square by 0.4.
+  Measured: the compass's star points come out within 0.05 px of the source's and its needle within 0.2 (they were
+  0.6 px past it when the point was taken from the dots); the rocket's crescent, whose edges curve, 0.5 px past.
+  Putting the point where the color past the 1 px station makes a triangle was tried: better on the curved
+  crescent, worse on straight tips (0.5 px on the sailboat), so the straight fall stays.
+- **What is done with it.** The dots the line cut the corner with are replaced by the two edges up to the corner
+  (a tip's by its edges as read), and the line is divided there: the corner becomes a vertex of the map with the
+  two parts as its edges (`R.corners` lists these vertices; an edge's end at one carries the direction it leaves in,
+  `da` / `db`). In `compute` such a vertex is an anchor with two lines, which never continue each other, so each
+  part is fitted on its own between fixed ends and nothing has to find the corner again. Before this the dots were
+  only sharpened and left to the fitter, which then lost corners it used to find (the gear's sixteen, three of the
+  key's): its corner finder measures the turn between chords 1.5 px either way of a sample, so an exact 67 degree
+  turn that falls between two samples measures 57 before smoothing, against a limit of 50, and `junctions` drops
+  two corners that lie closer than their own reach.
+- **The direction at the corner** is fixed for the fitter, and a few degrees wrong skews a whole arc (0.3 px at the
+  middle of 55 px). It is read again once the corner is known (`leaveDir`): a quadratic through the part's points
+  over 12 px, made to pass through the corner where that costs nothing, free where the corner is a little off the
+  edge's own curve. Letting the piece at a corner choose its own direction from a fan was tried and was worse
+  (fewer points, longer pieces).
+- **Cost.** A corner cannot be switched to rounded in the page any more: it is not a corner of a line but the end
+  of two. And each part between corners is fitted to the fit tolerance on its own, so an arc between two corners
+  can now be a single curve 0.3 px off where the closed outline had more points: the picture score went up on the
+  airplane (0.243 to 0.273), the rocket (0.266 to 0.329), the owl (0.425 to 0.452) and three others by less, with
+  fewer joints, while the findings it was built for went (over the eleven images: corner 22 to 3, missed 30 to 19,
+  off 18 to 13). The owl also lost one junction's corner (4 for 3; its mirror image was already lost).
+  `test/truth.test.mjs` holds the new figures, the raised ones included.
+- `prep.js` `junctions` had a tie to break: at a right angle along the pixel grid the two samples either side of
+  the corner are equally near it, and moving to the other one left a side with less than no room, so the corner was
+  dropped or kept by the last bit of a float. A tie now keeps the sample it started from.
 
 ## Detection settings (branch `detect-settings`)
 
@@ -618,6 +679,9 @@ The browser keeps choices per image in `localStorage` under `vector-tracer:<hash
   - `workers.test.mjs`: a fit done through `runJob` (what a worker runs) gives the same table and outlines as a
     fit on the page, also two counts below best fit; fitting is deterministic
   - `refit.test.mjs`: a refit after a switched corner or an added pin (reusing pieces) is identical to a fresh fit
+  - `tips.test.mjs`: drawn corners and thin tips become meeting points at the source's own points (compass, key,
+    airplane, gear), corners drawn rounded do not (the bee's stripe ends, the airplane's tail tips), and a divided
+    edge's parts carry the corner and the direction they leave it in
   - `regions.test.mjs`: the regions model on the bee and `split`, `three`, `stripe`, `hole` (made by drawing at 8x
     and box-filtering down): shared lines identical (reversed) in both neighbours' exported path data, every
     outline closed, joining the split disc gives the circle, each stripe edge crosses a bee wing's outline at one
@@ -762,7 +826,8 @@ with more pixels than 4096 x 4096 are refused (tracing works at 4x).
   region on the left (`cycles`; where a region touches itself at a point, the sharpest left turn is taken).
 - **Shared boundaries match.** `compute(M)` works out what is shown: an edge is active if it is on the outline of a
   visible region or shape (the background is a rectangle and has no outline). A vertex with three or more active
-  edges is an anchor; with two it dissolves. A line (stretch) is a maximal run of active edges between anchors,
+  edges is an anchor; with two it dissolves, unless it is a drawn corner (`R.corners`, src/trace/tips.js), which
+  stays an anchor between its two lines. A line (stretch) is a maximal run of active edges between anchors,
   or a closed loop. Its canonical direction is the smaller of its two edge sequences; it is prepared once
   (`prepareOpen`, or `prepare` for a loop) and fitted once, and an outline that runs it the other way reverses
   the fitted pieces exactly (`partSegs`), so the numbers in the two paths are the same.

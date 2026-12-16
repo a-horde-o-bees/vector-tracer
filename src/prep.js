@@ -554,6 +554,10 @@ export function junctions(p, cor, lns, noise, open = false, withBends = PREP.ben
       const Z = Math.trunc(Math.min(Math.max(gA, gB) + 16, fdiv(n, 4)));
       let m2 = -1, bdist = Infinity;
       for (let o = -Math.max(gA, 6); o <= Math.max(gB, 6); o++) { const q = mod(m + o, n), d = hypot(p.x[q] - X[0], p.y[q] - X[1]); if (d < bdist) { bdist = d; m2 = q; } }
+      // a tie keeps the sample it started from: at a right angle along the pixel grid the two samples either side of
+      // the corner are equally near it, and moving to the other one leaves a side with less than no room (the corner
+      // was then dropped, or kept, by the last bit of a float)
+      if (withBends && hypot(p.x[m] - X[0], p.y[m] - X[1]) <= bdist + 1e-9) m2 = m;
       const sh = mod(m2 - m + fdiv(n, 2), n) - fdiv(n, 2); gA += sh; gB -= sh;
       if (gA < (withBends ? 0 : 1) || gB < (withBends ? 0 : 1)) { J = null; break; }
       const bx = new Float64Array(Z), by = new Float64Array(Z), afx = new Float64Array(Z), afy = new Float64Array(Z);

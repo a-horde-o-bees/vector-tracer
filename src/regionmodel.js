@@ -36,6 +36,7 @@ import { rint, npMedian } from './num.js';
 import { EXPORT_DEFAULTS, okHex, r2, num } from './svg.js';
 import { readRaster } from './raster.js';
 import { resolveShallow } from './trace/shallow.js';
+import { sharpenCorners } from './trace/tips.js';
 import { outward, pairUp, across, sideCurve, bridge, onThrough, crossingAt, placeAt, CROSS_LEN, BRIDGE_LEN } from './trace/crossings.js';
 
 export const MERGE_PX = 1.5;      // meeting points this close (straight-line distance, px) and joined by an edge
@@ -61,6 +62,8 @@ export function* traceImage(rgba, W, H, options = {}) {
 //   index or -1), noise, regions [{ id, color (palette index or -1), area, background, clear, cycles, bbox,
 //   outer (area inside the outer loop) }], edges [{ id (index in the planar map, stable), a, b (vertex, -1 for
 //   a closed loop), pts (Float64Array x,y), left, right, len }], vertices [[x, y]], L / LW / LH (label map at UP x)
+//   corners [vertex]: drawn corners and sharp tips, each a vertex between the two parts of the line it divides; an
+//   edge's end at one carries the direction it leaves in (da at a, db at b; src/trace/tips.js)
 // options: speckArea (specks smaller than this many px are merged into the color around them; 6 unless given) and
 // colorTol (regions.js MERGE unless given), the page's detection settings (src/detect.js)
 export function* traceRegions(rgba, W, H, options = {}) {
@@ -103,6 +106,9 @@ export function* traceRegions(rgba, W, H, options = {}) {
   });
   // curves crossing at a shallow angle, where the map lost the thin wedges or the lens between them
   const known = resolveShallow(edges, vertices, members, regs, P.cols, { rgba, W, H, x0, y0, L: P.L, LW: P.W });
+  // corners and sharp tips the map rounded off, redrawn where their two edges meet
+  const tips = sharpenCorners(edges, vertices, members, r => P.cols[regs[r].color], { rgba, w: W, h: H, x0, y0 });
+  for (const ps of known.values()) for (const p of ps) for (const x of [p.a, p.b]) if (!x[1] && tips.moved.has(x[0])) x[0] = tips.moved.get(x[0]);
   const through = runThrough(edges, vertices, members, known);
   yield;
   // regions and their outlines (loops of edges with the region on the left)
@@ -125,7 +131,7 @@ export function* traceRegions(rgba, W, H, options = {}) {
     const v = shapeNoise(round2(smooth(resample(loopPts(edges, c.h))))); if (v !== null) rough.push(v); yield;
   }
   const noise = rough.length ? npMedian(rough) : 0.15;
-  return { w, h, crop: { x: x0, y: y0, w, h }, palette, background, noise, regions, edges, vertices, through, L: P.L, LW: P.W, LH: P.H, bgRegion: bgR, speckArea,
+  return { w, h, crop: { x: x0, y: y0, w, h }, palette, background, noise, regions, edges, vertices, through, corners: tips.corners, L: P.L, LW: P.W, LH: P.H, bgRegion: bgR, speckArea,
     rgba: cropRGBA(rgba, W, x0, y0, w, h) };
 }
 // G's edge i as points leaving its a end (atA) or its b end
@@ -341,7 +347,8 @@ export function compute(M) {
   for (const o of vis) for (const c of o.drawn) for (const [k] of c.h) active[k] = 1;
   const deg = new Int32Array(nv), leave = Array.from({ length: nv }, () => []);
   E.forEach((e, k) => { if (!active[k] || e.a < 0) return; deg[e.a]++; deg[e.b]++; leave[e.a].push([k, 1]); leave[e.b].push([k, -1]); });
-  const anchor = v => deg[v] >= 3, used = new Uint8Array(E.length), found = [];
+  const hard = M.hard || (M.hard = new Set(M.R.corners || []));
+  const anchor = v => deg[v] >= 3 || (deg[v] === 2 && hard.has(v)), used = new Uint8Array(E.length), found = [];
   const walk = h0 => {
     const seq = [h0]; used[h0[0]] = 1; let h = h0;
     for (;;) {
@@ -376,7 +383,10 @@ export function compute(M) {
       M.prepped.set(st.key, pr);
     }
     st.pr = pr;
-    if (!st.closed) { st.t0 = pr.d0.slice(); st.t1 = [-pr.d1[0], -pr.d1[1]]; st.thr = [null, null]; }
+    if (!st.closed) { st.t0 = pr.d0.slice(); st.t1 = [-pr.d1[0], -pr.d1[1]]; st.thr = [null, null];
+      // at a corner the way the line leaves it is known from the trace (src/trace/tips.js)
+      const [k0, d0] = st.seq[0], [k1, d1] = st.seq[st.seq.length - 1], da = d0 > 0 ? E[k0].da : E[k0].db, db = d1 > 0 ? E[k1].db : E[k1].da;
+      if (da && hard.has(st.va)) st.t0 = da.slice(); if (db && hard.has(st.vb)) st.t1 = [-db[0], -db[1]]; }
   }
   // lines that run straight through an anchor share one direction there
   const ends = new Map();
@@ -390,6 +400,7 @@ export function compute(M) {
   };
   for (const [v, list] of ends) {
     M.anchors.add(v);
+    if (hard.has(v) && list.length < 3) continue;   // a corner: its two lines do not continue each other
     const taken = new Set(), R = M.R.through && M.R.through.get(v);
     list.forEach(x => { x.k = edgeEnd(x.st, x.e); });
     // read past the blend (src/trace/crossings.js)
