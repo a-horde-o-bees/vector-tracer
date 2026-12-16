@@ -481,6 +481,10 @@ export function junctions(p, cor, lns, noise, open = false, withBends = PREP.ben
   // rounding, not a side: it does not pair with its neighbours and is not taken as a side
   const swallowed = new Set();
   for (const { m, s } of bnd) if (s > BEND_S) runs.forEach(([a, b], k) => { if (mod(b - a, n) < s && mod(a - (m - s), n) <= 2 * s && mod(b - (m - s), n) <= 2 * s) swallowed.add(k); });
+  // a corner or a bend on its own: the runs that end or start right at it are its sides (null: one run on both sides)
+  const corSpot = c => { const ra = runs.findIndex(r => mod(c - r[1], n) <= 6), rb = runs.findIndex(r => mod(r[0] - c, n) <= 6); return ra >= 0 && ra === rb ? null : [c, ra, rb]; };
+  const bendSpot = ({ m, s }) => { const reach = Math.max(6, s + 2), ra = runs.findIndex((r, k) => !swallowed.has(k) && mod(m - r[1], n) <= reach), rb = runs.findIndex((r, k) => !swallowed.has(k) && mod(r[0] - m, n) <= reach);
+    return ra >= 0 && ra === rb ? null : [m, ra, rb, true]; };
   if (runs.length >= 2) {
     for (let i = 0; i < runs.length; i++) {
       if (open && i === runs.length - 1) break;
@@ -499,26 +503,25 @@ export function junctions(p, cor, lns, noise, open = false, withBends = PREP.ben
         let bd = Infinity;
         for (let o = 0; o <= gap; o++) { const q = mod(b + o, n), d = hypot(p.x[q] - cr[0][0], p.y[q] - cr[0][1]); if (d < bd) { bd = d; m = q; } }
       }
-      spots.push(ib.length ? [m, i, j, true] : [m, i, j]); for (const c of inside) used.add(c); for (const x of ib) bused.add(x);
+      // if the two runs do not make this corner after all (their lines do not cross at it), each corner and bend in the
+      // gap gets its own try, as below, instead of being lost
+      const own = withBends ? [...inside.map(c => corSpot(c)), ...ib.map(x => bendSpot(x))].filter(Boolean) : [];   // off: as the reference (it loses them)
+      spots.push(ib.length ? [m, i, j, true, own] : [m, i, j, false, own]); for (const c of inside) used.add(c); for (const x of ib) bused.add(x);
     }
   }
-  for (const c of cor) {
-    if (used.has(c)) continue;
-    const ra = runs.findIndex(r => mod(c - r[1], n) <= 6), rb = runs.findIndex(r => mod(r[0] - c, n) <= 6);
-    if (ra >= 0 && ra === rb) continue;
-    spots.push([c, ra, rb]);
-  }
+  for (const c of cor) { if (used.has(c)) continue; const sp = corSpot(c); if (sp) spots.push(sp); }
   for (const x of bnd) {
-    const { m, s } = x;
-    if (bused.has(x) || spots.some(sp => dist(sp[0], m) <= s + 3)) continue;
-    const reach = Math.max(6, s + 2), ra = runs.findIndex((r, k) => !swallowed.has(k) && mod(m - r[1], n) <= reach), rb = runs.findIndex((r, k) => !swallowed.has(k) && mod(r[0] - m, n) <= reach);
-    if (ra >= 0 && ra === rb) continue;
-    spots.push([m, ra, rb, true]);
+    if (bused.has(x) || spots.some(sp => dist(sp[0], x.m) <= x.s + 3)) continue;
+    const sp = bendSpot(x); if (sp) spots.push(sp);
   }
   const bendAt = new Set(spots.filter(sp => sp[3]).map(sp => sp[0]));
   const others = [...new Set([...cor, ...spots.map(s => s[0])])].sort((a, b) => a - b);
   spots.sort((A, B) => A[0] - B[0] || A[1] - B[1] || A[2] - B[2]);
-  for (const [m, ra, rb] of spots) {
+  // spots that failed as a pair's corner hand their corners and bends on (queued after the others)
+  let handed = false;
+  const queue = spots.slice(), retry = sp => { for (const o of sp[4] || []) { queue.push(o); if (o[3]) bendAt.add(o[0]); handed = true; } };
+  for (let qi = 0; qi < queue.length; qi++) {
+    const sp = queue[qi], [m, ra, rb] = sp;
     const c0 = corSet.has(m) ? m : -1;
     const oth = others.filter(o => o !== m);
     const room = [oth.length ? Math.min(...oth.map(o => mod(m - o, n))) : n, oth.length ? Math.min(...oth.map(o => mod(o - m, n))) : n];
@@ -564,7 +567,7 @@ export function junctions(p, cor, lns, noise, open = false, withBends = PREP.ben
       if ((ra >= 0 && rb >= 0) || g2 === g) break;
       g = g2;
     }
-    if (J === null || oob) continue;
+    if (J === null || oob) { retry(sp); continue; }
     const { A, B, X, r, t, Z, m: mm } = J;
     // acceptance. The reference's: the rounding takes at most half of either side, and the rounding fits a circle
     // within 1.75x noise. With bends: a corner found at a bend may take up to BEND_ROOM of the outline to the next
@@ -572,7 +575,7 @@ export function junctions(p, cor, lns, noise, open = false, withBends = PREP.ben
     // crescent's tip), and a rounding wider than rmax px (BEND_R, 12, unless set) is a curve, not a corner, however it was found
     const len = Math.min(A.length, B.length);
     if (withBends ? r > rmax || t > (bendAt.has(m) ? Math.min(BEND_ROOM * Math.min(...room) * STEP, 2 * len) : 0.5 * len) || J.res > Math.max(BEND_RES * noise, 0.1 * r)
-      : t > 0.5 * len || J.res > Math.max(1.75 * noise, 0.06 * r)) continue;
+      : t > 0.5 * len || J.res > Math.max(1.75 * noise, 0.06 * r)) { retry(sp); continue; }
     const tol = Math.max(0.15, noise), k0 = Math.max(1, Math.ceil(t / STEP) - 1), k1 = Math.ceil(1.5 * t / STEP) + 2, dv = [];
     for (const [S, xc, sgn] of [[A, J.xa, -1], [B, J.xb, 1]]) {
       const on = [];
@@ -592,7 +595,7 @@ export function junctions(p, cor, lns, noise, open = false, withBends = PREP.ben
       return [pos, d];
     };
     const sA = along(A, J.xa, -1, kA), sB = along(B, J.xb, 1, kB);
-    if (sA === null || sB === null) continue;
+    if (sA === null || sB === null) { retry(sp); continue; }
     const [pa, da] = sA, [pb, db] = sB;
     const xa0 = A.xy(pa[0][0], pa[0][1])[0], xb0 = B.xy(pb[0][0], pb[0][1])[0], zp = [];
     for (let o = 1; o < kA; o++) zp.push(A.at(xa0 + (J.xa - xa0) * o / kA));
@@ -601,13 +604,14 @@ export function junctions(p, cor, lns, noise, open = false, withBends = PREP.ben
     const qx = new Float64Array(kA + kB + 1), qy = new Float64Array(kA + kB + 1);
     for (let o = 0; o <= kA + kB; o++) { const q = mod(mm - kA + o, n); qx[o] = p.x[q]; qy[o] = p.y[q]; }
     qx[0] = pa[0][0]; qy[0] = pa[0][1]; qx[kA + kB] = pb[0][0]; qy[kA + kB] = pb[0][1];
-    if (oob) continue;
+    if (oob) { retry(sp); continue; }
     const one = fitSq(qx, qy, da[0], [-db[0][0], -db[0][1]])[2] <= Math.max(0.3, 2 * noise);
     const r5 = w => [pyRound(w[0], 5), pyRound(w[1], 5)];
     out.push({ one, m: mm, x: pyRound(X[0], 2), y: pyRound(X[1], 2), u: r5(J.u), v: r5(J.v), r: pyRound(r, 2),
       sharp: r <= SHARP * blunt(J.phi), c: c0, la: ra, lb: rb, ka: kA, kb: kB,
       sa: pa, da: da.map(r5), sb: pb, db: db.map(r5), zp: zp.map(q => [npRound(q[0], 2), npRound(q[1], 2)]) });
   }
+  if (handed) out.sort((a, b) => a.m - b.m);
   const bad = new Set();
   for (let i = 0; i < out.length; i++) {
     if (open && i === out.length - 1) break;

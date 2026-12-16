@@ -181,6 +181,20 @@ Results (corners per outline, before -> after; `tools/measure/bestfit.mjs` gives
 - best fit: cat 403 -> 427 points, largest miss 0.402 -> 0.404 px (tolerance 0.404); bee (regions) 276 -> 287,
   largest miss 0.365 -> 0.367 px. More points because a rounded corner costs two points.
 
+**Corners lost to a failed pair** (asked by the owner: the bee's left antenna had no corner where its left edge meets
+the head). `junctions()` first pairs neighbouring straight runs and takes the one corner (or bend) in the gap between
+them as their corner, with the runs' lines as its sides. When those lines do not cross at it (on the bee, the antenna's
+edge paired with a 7 px flat of the head's top arc 40 px away), the pair is dropped, and the corner was dropped with
+it: it had been marked used, so it never got its own try. Now (with bends on) a failed pair hands each corner and bend
+in its gap on as a spot of its own (`corSpot`, `bendSpot`), tried after the others. With bends off nothing changes (the
+Python reference loses them too, and the tests hold that). Found only additions, all real corners: cat 167 -> 168 (the
+inner tip of an ear's counter), the bee's stacked shapes +16 at meeting points of colors, the bee's dark ink +2; the
+bee's best fit 525 -> 522 points, the cat's 427 unchanged. The antenna's middle bend is a different matter: in the
+original drawing (`ahordeobees.com` repository, `brand/bee.svg`; `bee.png` is it turned 30 degrees and scaled 1.176) the
+antenna is a 5.5-wide stroke bent round an arc of radius 8, so the outside of the bend is a rounding of 10.75 x 1.176 =
+12.6 px, just over the 12 px limit: a curve unless the largest corner rounding is raised (it is found at 15 px and over;
+the traced rounding measures wider than the drawn one).
+
 ## Detection settings (branch `detect-settings`)
 
 The Source tab's Detection group (`src/detect.js`: defaults, ranges, what a working file keeps, the tracer's options).

@@ -74,7 +74,7 @@ test('corner rounding: a larger limit finds the rounded squares\' corners; cat c
   assert.ok(M20.stretches.flatMap(st => st.f.junc).every(j => j.r > 12 && j.r <= 20));
   const D = await traceInk('cat'), n = c => { const M = createModel(D, 'c.png'); const r = setCorner(M, c); return [M.shapes.reduce((t, s) => t + s.junc.length, 0), r.todo.length]; };
   const [c8] = n(8), [c12, ch12] = n(12), [c20] = n(20);
-  assert.equal(c12, 167); assert.equal(ch12, 0, 'setting the default changes nothing');
+  assert.equal(c12, 168); assert.equal(ch12, 0, 'setting the default changes nothing');   // 168: the ear counter's tip, once lost when two runs failed to pair (prep.js junctions)
   assert.ok(c8 <= c12 && c20 >= c12, `${c8} <= ${c12} <= ${c20}`);
 });
 
