@@ -252,8 +252,14 @@ again. Drag and arrow keys work over the rows with a handle (`tops()`).
 
 Regions: a region or your shape sits in a hole of another when its one outer loop is exactly an inner loop of the
 other's outline (a shown one first, then your shape, then the smallest, when several have that hole). Only those are
-offered "Cut out" and nested when unfilled: in the regions model the hole is always part of the outer region's path,
-so the inner region with no fill shows what is behind, which is what a cut-out means. On the bee that is regions 10
+offered "Cut out" and nested when unfilled. Every object is painted solid (`regionmodel.js drawnLoops`, run by
+`compute`, which sets `o.drawn`): a hole is in the outer object's outline, lines, points, path and traced outline
+(`dense`) only while what sits in it is a cut-out (shown, no fill), so the hole shows what is behind. While it is
+filled, the outer object is drawn without that loop and the inner one is painted over it (asked by the owner: the
+color detector suggests each shape painted solid, and you choose what to cut out); hidden, the outer one stays solid.
+A hole with no object in it (the background) stays a hole; a hole cut into several regions is not matched and also
+stays (only an exact one-object match counts, as for nesting). A fill change in the regions model calls `recompute()`
+(`colorsChanged`), since the outer object's lines change. On the bee that is regions 10
 and 11 (in 17) and 16 (in 23), all filled at the start, so nothing is nested until you choose Cut out; in
 `shapes.png` the transparent region 1 in region 5 is nested from the start. Regions with no fill elsewhere (not
 exactly a hole of one object) keep a plain "No fill" and stay top-level rows.

@@ -235,8 +235,9 @@ const rev = seq => seq.slice().reverse().map(([k, d]) => [k, -d]);
 // each line (made now, fitted later). Returns the fitters that still need fitting.
 export function compute(M) {
   const E = M.R.edges, nv = M.R.vertices.length, vis = M.objects.filter(o => !o.hidden);
+  drawnLoops(M);
   const active = new Uint8Array(E.length);
-  for (const o of vis) for (const c of o.cycles) for (const [k] of c.h) active[k] = 1;
+  for (const o of vis) for (const c of o.drawn) for (const [k] of c.h) active[k] = 1;
   const deg = new Int32Array(nv), leave = Array.from({ length: nv }, () => []);
   E.forEach((e, k) => { if (!active[k] || e.a < 0) return; deg[e.a]++; deg[e.b]++; leave[e.a].push([k, 1]); leave[e.b].push([k, -1]); });
   const anchor = v => deg[v] >= 3, used = new Uint8Array(E.length), found = [];
@@ -334,9 +335,22 @@ export function saveLine(M, f) {
   if (Object.keys(s).length) M.lines.set(f.key, s); else M.lines.delete(f.key);
 }
 // an object's outline as loops of whole lines: [{ parts: [{ st, rev }] }]
+// Every object is painted solid: a hole in it is drawn only where what sits in the hole (an object whose one outer
+// loop is exactly that hole) is a cut-out: shown, with no fill. Where that object is filled (it is painted over
+// the solid object) or hidden, the hole is left out of the object's outline, points, lines and path. A hole with no
+// object in it (the background shows through) stays a hole. Sets o.drawn (the loops drawn) on every object.
+export function drawnLoops(M) {
+  const key = c => c.h.map(([k]) => k).sort((a, b) => a - b).join(','), byOuter = new Map();
+  for (const o of M.objects) { const out = o.cycles.filter(c => c.area > 0); if (out.length !== 1) continue; const k = key(out[0]); if (!byOuter.has(k)) byOuter.set(k, []); byOuter.get(k).push(o); }
+  for (const o of M.objects) o.drawn = o.cycles.filter(c => {
+    if (c.area > 0) return true;
+    const inside = (byOuter.get(key(c)) || []).filter(q => q !== o);
+    return !inside.length || inside.some(q => !q.hidden && !q.fill);
+  });
+}
 function partsOf(M, o) {
   const E = M.R.edges, out = [];
-  for (const c of o.cycles) {
+  for (const c of o.drawn) {
     const hs = c.h; let q0 = hs.findIndex(h => { const v = hStart(E, h); return v >= 0 && M.anchors.has(v) && M.edgeSt.get(h[0]) && !M.edgeSt.get(h[0]).st.closed; });
     if (q0 < 0) { const es = M.edgeSt.get(hs[0][0]); if (!es) { out.push(null); continue; } out.push([{ st: es.st, rev: es.d !== hs[0][1] }]); continue; }
     const parts = []; let q = 0;

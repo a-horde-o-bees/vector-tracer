@@ -193,7 +193,8 @@ function start(T, saved, detect, old = null) {
     if (!sameDetect(want, M.detect)) detectSoon(0);   // changed again while it was traced
   }, true);
 }
-function dense(o) { if (!o.dense) { const p = new Path2D(); for (const c of o.cycles) p.addPath(densePath(loopPts(M.R.edges, c.h))); o.dense = p; } return o.dense; }
+// the traced outline of a region or shape: the loops it draws (compute() sets o.drawn; until then, all of them)
+function dense(o) { const L = o.drawn || o.cycles; if (!o.dense || o.denseOf !== L) { const p = new Path2D(); for (const c of L) p.addPath(densePath(loopPts(M.R.edges, c.h))); o.dense = p; o.denseOf = L; } return o.dense; }
 
 // ================= fitting: in workers or in slices, live, and any refit later =================
 // Every fit and refit goes through here, so the page never blocks. With workers, each shape or line is fitted in
@@ -324,6 +325,7 @@ function refit(list) { list = list.filter(Boolean); for (const s of list) { stal
 // regions: work out what is shown after a hide, show, join or delete, and fit the lines that are new
 function recompute() {
   const key = selLine && selLine.key, todo = compute(M);
+  for (const o of shapes) o.cache = null;   // a hole drawn or not changes the outline and its match
   selLine = key && M.byKey.get(key) || null;
   for (const t of [...targets]) if (t !== ALL && t !== BG && !shapes.includes(t)) targets.delete(t);
   if (!targets.size) targets.add(ALL);
@@ -1050,7 +1052,7 @@ function renderPalette() {
 function openColors() { renderPalette(); openSheet('colors', $('editColors')); }
 $('colorsClose').onclick = () => closeSheet('colors');
 function infillOn() { if (!show.infill) { show.infill = true; show.diff = false; renderShow(); } }
-function colorsChanged() { infillOn(); saveLocal(); renderPalette(); renderAll(); renderSize(); draw(); }
+function colorsChanged() { if (RM) recompute(); infillOn(); saveLocal(); renderPalette(); renderAll(); renderSize(); draw(); }
 $('palette').addEventListener('input', e => { const o = e.target.dataset.op;
   if (o != null) { M.palette[+o].op = Math.min(Math.max((+e.target.value || 0) / 100, 0), 1); infillOn(); draw(); return; }
   const i = e.target.dataset.i; if (i == null) return; M.palette[+i].hex = e.target.value;
@@ -1251,7 +1253,7 @@ $('liveChk').onchange = () => { try { localStorage.setItem('vector-tracer:live',
 window.__outlinePoint = () => { if (!sel) return null; if (RM) { const f = (selLine || objLines(sel)[0]).f, k = Math.floor(f.n / 2); return [f.x[k] * view.s + view.x, f.y[k] * view.s + view.y]; } return [sel.x[0] * view.s + view.x, sel.y[0] * view.s + view.y]; };   // a point on the selected outline, screen px
 window.__marks = () => RM ? (sel && !sel.hidden ? cornerList(sel).map(c => [c[0] * view.s + view.x, c[1] * view.s + view.y]) : []) : cornerMarks(sel) ? sel.junc.map(j => [j.x / 100 * view.s + view.x, j.y / 100 * view.s + view.y]) : [];   // screen positions of the corner marks
 window.__lines = () => RM && sel && !sel.hidden ? objLines(sel).map(st => { const f = st.f, k = Math.floor(f.n / 2); return { key: st.key, at: [f.x[k] * view.s + view.x, f.y[k] * view.s + view.y], k: f.k, rec: f.rec, kmin: f.kmin, lowered: !!f.lowered, picked: st === selLine, shared: shapes.filter(o => !o.hidden && objLines(o).includes(st)).length }; }) : [];
-window.__objs = () => shapes.map((o, i) => ({ i, name: nameOf(o), kind: RM ? o.kind : 'shape', r: o.r, hidden: !!o.hidden, z: o.z, fill: o.fill ? o.fill.hex : null, corners: RM ? (o.hidden ? 0 : cornerList(o).length) : o.junc.length, sharp: RM ? (o.hidden ? [] : cornerList(o).map(c => c[2])) : o.cst.slice(), pts: RM ? (o.hidden ? 0 : objPoints(o)) : o.npts(), k: RM ? null : o.k, rec: RM ? null : o.rec, kmin: RM ? null : o.kmin, lowered: RM ? null : !!o.lowered }));
+window.__objs = () => shapes.map((o, i) => ({ i, name: nameOf(o), kind: RM ? o.kind : 'shape', r: o.r, hidden: !!o.hidden, lines: RM ? (o.hidden ? 0 : objLines(o).length) : 1, z: o.z, fill: o.fill ? o.fill.hex : null, corners: RM ? (o.hidden ? 0 : cornerList(o).length) : o.junc.length, sharp: RM ? (o.hidden ? [] : cornerList(o).map(c => c[2])) : o.cst.slice(), pts: RM ? (o.hidden ? 0 : objPoints(o)) : o.npts(), k: RM ? null : o.k, rec: RM ? null : o.rec, kmin: RM ? null : o.kmin, lowered: RM ? null : !!o.lowered }));
 window.__layers = () => M ? layers().map(nameOf) : [];   // top layer first
 window.__rows = () => M ? rowOrder().map(([o, lv]) => ({ name: nameOf(o), level: lv, cut: isCut(o), handle: lv === 0, inside: innerOf(o) ? nameOf(innerOf(o)) : null })) : [];   // the selector's rows, as listed
 window.__detect = () => M ? { want: { ...want }, applied: { ...M.detect }, noise: M.noise, speck: speckDefault(), tracing: !!tracing } : null;

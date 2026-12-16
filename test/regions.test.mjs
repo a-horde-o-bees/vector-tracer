@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadImage } from './helpers.mjs';
 import { runSync } from '../src/trace/trace.js';
-import { traceRegions, createRegionModel, compute, svgRegions, dLine, objLines, joinRegions, loopsOf, regionSettings, applyRegionSettings, connected } from '../src/regionmodel.js';
+import { traceRegions, createRegionModel, compute, svgRegions, dLine, dObj, objLines, joinRegions, loopsOf, regionSettings, applyRegionSettings, connected } from '../src/regionmodel.js';
 import { fitShape } from '../src/model.js';
 
 const maps = new Map();
@@ -86,7 +86,8 @@ function throughs(M) {
 
 for (const name of ['split', 'three', 'stripe', 'hole', 'bee']) test(`${name}: shared lines are identical (reversed) on both sides, every outline closed`, async () => {
   const M = await model(name), n = checkShared(M);
-  assert.ok(n >= { split: 1, three: 4, stripe: 4, hole: 1, bee: 30 }[name], `${n} shared lines`);
+  // hole: the shape around the color is painted solid (the color is painted over it), so they share no line
+  assert.ok(n >= { split: 1, three: 4, stripe: 4, hole: 0, bee: 30 }[name], `${n} shared lines`);
 });
 
 test('split disc: joining the halves dissolves both meeting points; the outline is the circle', async () => {
@@ -120,10 +121,16 @@ test('stripe across a disc: each crossing is one meeting point, with both lines 
   for (const j of joints(M).filter(j => j.kind === 'corner')) assert.ok(j.turn > 20, `${j.o.name}: corner of ${j.turn.toFixed(2)}°`);
 });
 
-test('hole: the hole and the color inside it are one line, fitted once', async () => {
+test('hole: the shape around a filled color is solid; cutting the color out opens the hole on the same line, fitted once', async () => {
   const M = await model('hole'), yel = M.objects.find(o => objLines(o).length === 1 && o.cycles.length === 1 && objLines(o)[0].closed && o.area < 5000);
-  assert.ok(yel); const st = objLines(yel)[0], blue = M.objects.filter(o => o !== yel && objLines(o).includes(st));
-  assert.equal(blue.length, 1, 'shared by the shape around it');
+  assert.ok(yel); const st = objLines(yel)[0], blue = M.objects.filter(o => o !== yel && o.cycles.some(c => c.area < 0));
+  assert.equal(blue.length, 1, 'one shape has the hole');
+  const loops = o => (dObj(o).match(/M/g) || []).length;
+  assert.ok(!objLines(blue[0]).includes(st) && loops(blue[0]) === 1, 'painted solid: the hole is not in its outline or its path');
+  yel.fill = null; fitAll(M);
+  assert.ok(objLines(blue[0]).some(l => l.key === st.key) && loops(blue[0]) === 2, 'cut out: the hole is in its outline, on the same line');
+  assert.equal(M.stretches.filter(s => s.key === st.key).length, 1, 'fitted once');
+  assert.ok(!svgRegions(M).includes(dObj(yel, M.X)), 'the cut-out itself is not painted');
 });
 
 test('bee: joining the pieces of a wing gives an outline that runs smoothly where the stripes cut it', async () => {

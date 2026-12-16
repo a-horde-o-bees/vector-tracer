@@ -556,7 +556,7 @@ async def main():
         check(all(o['kind'] == 'region' for o in await objs(pg)) and await pg.inner_text('#sTitle') == 'All shapes', 'Delete shape removes it')
         for r in WING: await (await row(pg, idx[r])).locator('.eye').click()
         await ready(pg); await close_list(pg)
-        big = max(await objs(pg), key=lambda o: o['corners'])
+        big = max(await objs(pg), key=lambda o: (o['lines'] > 1, o['corners']))   # a region with several lines (the head is one: painted solid under its eyes)
         await click_at(pg, await pg.evaluate(f'window.__regionPoint({big["r"]})'))
         check(await pg.inner_text('#sTitle') == big['name'], f'clicking the artwork selects {big["name"]}')
         lines = await pg.evaluate('window.__lines()')
@@ -705,11 +705,14 @@ async def main():
         await q.click('#tab-shapes'); await open_list(q)
         rows = await q.evaluate('window.__rows()'); r10 = next(r for r in rows if r['name'] == 'Region 10')
         check(r10['level'] == 0 and r10['inside'] == 'Region 17', 'a filled region in a hole of another is a layer of its own')
+        h0 = (await by_name(q, 'Region 17'))['pts']
         i10 = next(o['i'] for o in await objs(q) if o['name'] == 'Region 10'); await pick(q, i10)
         lab = await q.inner_text('#fillRow button[data-f="-1"]'); check(lab == 'Cut out of region 17', f'its Fill offers "{lab}"')
         await q.click('#fillRow button[data-f="-1"]'); rows = await q.evaluate('window.__rows()'); names = [r['name'] for r in rows]
         check(names.index('Region 10') == names.index('Region 17') + 1 and rows[names.index('Region 10')]['level'] == 1, 'cut out: listed under Region 17')
         check(await q.evaluate('window.__svg()') != bee0, 'and left out of the SVG (the hole shows what is behind)')
+        await ready(q); h1 = (await by_name(q, 'Region 17'))['pts']
+        check(h1 > h0, f'the head was painted solid under its filled eye; cut out, the eye is a hole in it ({h0} -> {h1} points)')
         await open_list(q); await q.locator(f'#list .srow[data-k="{i10}"]').scroll_into_view_if_needed(); await q.screenshot(path=f'{SHOTS}/bee-cutouts.png'); await close_list(q)
         fsz = set()
         for t in ['source', 'shapes', 'export']:

@@ -28,6 +28,10 @@ every shape is fitted, and you can change and export the result. Nothing is uplo
   too; your shapes can overlap and you decide how they stack. What is fitted follows what is shown: a meeting
   point where only two shown lines are left stops being a meeting point and its corner disappears, so a wing cut
   into pieces by stripes comes out as one smooth outline once the pieces are joined.
+- **Every shape is painted solid.** A color sitting inside another (the bee's eyes in its head) is a layer painted
+  over a solid shape: the head's outline, points and path leave the eyes out. Choose *Cut out* for the color inside
+  and it becomes a hole in the shape around it instead (on the same line, fitted once); hiding it leaves the shape
+  around it solid. A hole that shows the background stays a hole.
 - **Solves for the best fit directly.** For each shape the tool lists the places a point may sit (every 1 px
   where the outline bends, sparser where it is gentle, plus every corner, stroke end and inflection), works out
   the error of one piece between each pair of them that could be used, and uses dynamic programming to find the

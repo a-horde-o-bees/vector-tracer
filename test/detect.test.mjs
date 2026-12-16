@@ -120,6 +120,14 @@ test('color tolerance: the bee traced with a much larger one has fewer colors an
 test('regions sitting in a hole of another region', async () => {
   const T = await traced('bee'), M = createRegionModel(T.R, 'bee.png'), H = holeParents(M);
   assert.deepEqual([...H].map(([o, p]) => `${o.name} in ${p.name}`), ['Region 10 in Region 17', 'Region 11 in Region 17', 'Region 16 in Region 23']);
+  // every shape is painted solid: the head is drawn without the eyes' holes while the eyes are filled; an eye cut out
+  // (no fill) opens its hole in the head again
+  compute(M); const head = M.objects.find(o => o.name === 'Region 17'), eye = M.objects.find(o => o.name === 'Region 10');
+  assert.equal(head.cycles.length, 3); assert.equal(head.drawn.length, 1, 'the head is solid under its filled eyes');
+  eye.fill = null; compute(M);
+  assert.equal(head.drawn.length, 2, 'a cut-out eye is a hole in the head');
+  eye.hidden = true; compute(M);
+  assert.equal(head.drawn.length, 1, 'a hidden eye leaves the head solid');
 });
 
 test('working file and command line carry the settings', async () => {
