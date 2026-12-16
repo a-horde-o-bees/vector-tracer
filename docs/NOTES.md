@@ -294,6 +294,11 @@ the canvas (drawing, picking, pointers); the panel; the Shapes tab; the Export t
   renderer's `onHide`/`onShow` move it), so `getElementById` always finds its controls and a tab keeps its scroll
   position. Before an image is open, Shapes and Export show a short note instead of their groups (`.app.open`).
   `setTab(t)` is `dock.show(t)`. A pane wider than 700 px shows its groups side by side (a container query).
+- **Fit and zoom.** `fitView()` with no target frames the box around every shape shown (`boxOf`; the whole image
+  if none is), with 30 px to spare: Fit, double-click, Zoom all and opening an image. Zoom to shape frames the box
+  around the selection, at most 10x. The open target list and the colors editor's list have no height of their own:
+  the list grows with its rows and the panel scrolls; the colors editor is a flex column as tall as the window allows
+  and only its colors scroll. There is one scroller each time, never a scroller inside a scroller.
 - **The canvas follows its frame.** A `ResizeObserver` on the stage sizes the canvas to the frame times the device
   pixel ratio and moves the view by half the change, so the picture keeps its centre; a 0 x 0 size (the stage
   parked for a moment while dockview rebuilds a layout) is ignored.

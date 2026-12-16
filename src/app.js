@@ -403,10 +403,17 @@ const inTargets = f => RM ? (selLine && selLine.f === f) || (sel && objLines(sel
 const stage = $('stage'), cv = $('view'), ctx = cv.getContext('2d');
 let view = { s: 1, x: 0, y: 0 };
 const show = { source: 'gray', outline: true, points: true, infill: false, diff: false };
+// the box around some shapes (or regions), in artwork px
+function boxOf(objs) {
+  const b = objs.map(q => q.bbox).filter(Boolean); if (!b.length) return null;
+  return [Math.min(...b.map(v => v[0])), Math.min(...b.map(v => v[1])), Math.max(...b.map(v => v[2])), Math.max(...b.map(v => v[3]))];
+}
+// frame the target (anything with a bbox) in the artwork; with none, every shape shown (the whole image if none is)
 function fitView(target) {
   if (!M) return;
   const r = stage.getBoundingClientRect(), pad = 30;
-  const [x0, y0, x1, y1] = target ? target.bbox : [0, 0, M.D.w, M.D.h];
+  const box = target ? target.bbox : boxOf(shapes.filter(q => !q.hidden));
+  const [x0, y0, x1, y1] = box || [0, 0, M.D.w, M.D.h];
   const w = Math.max(x1 - x0, 1), h = Math.max(y1 - y0, 1), s = Math.max(0.01, Math.min((r.width - 2 * pad) / w, (r.height - 2 * pad) / h, target ? 10 : 99));
   view = { s, x: (r.width - w * s) / 2 - x0 * s, y: (r.height - h * s) / 2 - y0 * s };
 }
@@ -651,7 +658,7 @@ stage.addEventListener('gestureend', e => e.preventDefault());
 stage.addEventListener('dblclick', e => { if (!M || e.target.closest('button, .busy, .drop')) return; fitView(); draw(); });
 const centre = () => { const r = stage.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
 $('zin').onclick = () => zoomAt(1.5, ...centre()); $('zout').onclick = () => zoomAt(1 / 1.5, ...centre()); $('zfit').onclick = () => { fitView(); draw(); };
-$('zsel').onclick = () => { const o = targetObjs(); if (isAll()) { fitView(); draw(); return; } if (o.length) { const b = o.map(q => q.bbox); fitView({ bbox: [Math.min(...b.map(v => v[0])), Math.min(...b.map(v => v[1])), Math.max(...b.map(v => v[2])), Math.max(...b.map(v => v[3]))] }); draw(); } };
+$('zsel').onclick = () => { if (isAll()) { fitView(); draw(); return; } const b = boxOf(targetObjs()); if (b) { fitView({ bbox: b }); draw(); } };
 
 // ================= frames: the artwork and the panels (src/ui/dock.js, dockview) =================
 // The artwork and the Source, Shapes and Export panels are dockview panels: drag a tab to dock it elsewhere, drag a
@@ -885,7 +892,7 @@ function renderTarget() {
   $('allWarn').hidden = !isAll();
   $('zsel').disabled = !isAll() && !objs.length;
   $('zsel').textContent = isAll() ? 'Zoom all' : 'Zoom to shape';
-  $('zsel').title = isAll() ? 'Show the whole image' : objs.length > 1 ? 'Zoom to the selected shapes' : 'Zoom to the selected shape';
+  $('zsel').title = isAll() ? 'Show every shape' : objs.length > 1 ? 'Zoom to the selected shapes' : 'Zoom to the selected shape';
   if (RM) {
     const regs = objs.filter(o => o.kind === 'region'), mine = objs.filter(o => o.kind === 'shape');
     $('listOps').hidden = isAll() || selBg();
@@ -1227,7 +1234,8 @@ window.__choices = () => M ? JSON.parse(JSON.stringify(choices())) : null;   // 
 window.__settled = () => !!M && !detectTimer && !tracing && ready && !fitting;   // no detection change waiting or under way, nothing fitting
 window.__targets = () => [...targets].map(t => t === ALL ? 'all' : t === BG ? 'bg' : nameOf(t));
 window.__view = () => ({ ...view });
-window.__art = () => M ? [M.D.w, M.D.h] : null;   // the artwork's size, source px (what Fit shows)
+window.__targetBox = () => M ? boxOf(targetObjs()) : null;   // the box around the selection, source px (what Zoom to shape shows)
+window.__art = () => M ? boxOf(shapes.filter(q => !q.hidden)) || [0, 0, M.D.w, M.D.h] : null;   // what Fit shows: the box around every shape shown, source px
 window.__regionAt = (sx, sy) => RM ? regionAt((sx - view.x) / view.s, (sy - view.y) / view.s) : -1;
 window.__regionPoint = r => { if (!RM) return null; const o = shapes.find(q => q.kind === 'region' && q.r === r); if (!o) return null;   // a screen point inside a region
   const [x0, y0, x1, y1] = o.bbox; let best = null;

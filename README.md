@@ -113,7 +113,7 @@ shows its groups side by side.
     the name, its fill color and an eye (show or hide; a hidden row stays in place, dimmed, and a selected hidden
     shape is drawn dashed). Clicking a row's body selects just that one. All shapes is the default and says that a
     change there replaces each shape's own settings. Clicking the artwork still selects (and steps through) what is
-    under the cursor; ← and → step through the shapes. Zoom to shape sits next to it (Zoom all with All shapes). For several colors, Join (the
+    under the cursor; ← and → step through the shapes. Zoom to shape sits next to it and frames the selected shapes so they fill the artwork (Zoom all with All shapes: every shape shown, as Fit). The open list is as long as its rows: the panel scrolls, not the list. For several colors, Join (the
     ticked regions, when they all touch) and Delete shape (your shapes) are under the list, and the line picked on
     the artwork is named ("Line 2 of 5 picked").
   - *Points:* − and + (one shape, or the picked line) around the count; below them % match and Best fit (lit at best
@@ -123,7 +123,8 @@ shows its groups side by side.
   - *Fill:* the colors as blocks (a color under 100% opacity shows the percentage on its block); *Cut out of shape N*
     for a shape inside another (a hole in the shape it is inside, the only shape it can be cut out of; a color makes it
     a layer of its own, placed above that shape) or *No fill* for others; and a pencil, which opens the colors editor
-    (change a color or its opacity, add, remove, reset to the colors found).
+    (change a color or its opacity, add, remove, reset to the colors found; it is as tall as its colors, up to the
+    window, and only the colors scroll).
   - *Show:* Outline, Points, Infill, Noise (where vector and source differ; Infill and Noise take turns).
 - **Export:** four groups; a group's settings belong to the output its button makes, and that button sits at the
   bottom of the group:
@@ -148,7 +149,7 @@ shows its groups side by side.
   gone) and the page says so. One saved for a multi-color image under the old stacked shapes brings its colors and
   export options. Choices are also kept in the browser for each image (the image itself is not stored there).
 - **Zoom and pan:** scroll or pinch (two fingers on a touch screen, or a trackpad pinch) to zoom about the
-  fingers or the cursor, drag to pan, double-click to fit. Keys: − and + change points, ← and → step through
+  fingers or the cursor, drag to pan, double-click (or Fit) to frame every shape shown. Keys: − and + change points, ← and → step through
   shapes, Esc goes back to All shapes.
 
 ## Build

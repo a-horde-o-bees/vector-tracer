@@ -5,7 +5,7 @@
 
 Covers the page as laid out in dockview panels (src/ui/dock.js): the empty page and the guide (a page of its own, or
 over the page when a new tab cannot open); Source (open image, open working file, the source view); Shapes (the target
-selector: one, several, All shapes and its warning, Zoom all; drag to reorder with mouse (the drop line shows while
+selector: one, several, All shapes and its warning, Zoom all (every shape fills the frame), Zoom to shape on several; drag to reorder with mouse (the drop line shows while
 dragging), touch and keys (arrows alone, and Space / arrows / Space through dnd-kit), the eye; a shape dragged with its
 cut-out, the elbow joining them, "Cut out of shape 21"; Points − and + and the lit Best fit button, counts below best
 fit worked out ahead; Corners on one shape and on several; Fill, the opacity on a block and the colors editor behind
@@ -100,13 +100,15 @@ async def drag_tab(pg, panel, to):   # drag a panel's tab with the mouse (HTML5 
     await pg.wait_for_timeout(80); await pg.mouse.up(); await pg.wait_for_timeout(300)
 
 
-async def canvas_ok(pg, what):   # the canvas fills the artwork's frame at the screen's resolution, Fit centres the image, a click on an outline selects
+async def canvas_ok(pg, what):   # the canvas fills the artwork's frame at the screen's resolution, Fit frames the shapes, a click on an outline selects
     r = await pg.evaluate("(() => { const s = document.getElementById('stage'), c = document.getElementById('view'); return { w: s.clientWidth, h: s.clientHeight, cw: c.width, ch: c.height, d: devicePixelRatio || 1 }; })()")
     check(abs(r['cw'] - r['w'] * r['d']) <= 1 and abs(r['ch'] - r['h'] * r['d']) <= 1, f"{what}: the canvas is {r['cw']} x {r['ch']} for a {r['w']} x {r['h']} frame (sharp)")
     await pg.click('#zfit'); v = await pg.evaluate('window.__view()')
-    dims = await pg.evaluate('window.__art()')
-    cx, cy = v['x'] + dims[0] * v['s'] / 2, v['y'] + dims[1] * v['s'] / 2
-    check(abs(cx - r['w'] / 2) < 2 and abs(cy - r['h'] / 2) < 2 and dims[0] * v['s'] <= r['w'] and dims[1] * v['s'] <= r['h'], f"{what}: Fit shows the whole image, centred ({cx:.0f}, {cy:.0f} in {r['w']} x {r['h']})")
+    x0, y0, x1, y1 = await pg.evaluate('window.__art()')   # the box around every shape shown
+    cx, cy = v['x'] + (x0 + x1) / 2 * v['s'], v['y'] + (y0 + y1) / 2 * v['s']
+    bw, bh = (x1 - x0) * v['s'], (y1 - y0) * v['s']
+    check(abs(cx - r['w'] / 2) < 2 and abs(cy - r['h'] / 2) < 2 and bw <= r['w'] and bh <= r['h'] and (abs(bw - (r['w'] - 60)) < 2 or abs(bh - (r['h'] - 60)) < 2),
+          f"{what}: Fit fills the frame with the shapes, centred ({cx:.0f}, {cy:.0f}; {bw:.0f} x {bh:.0f} in {r['w']} x {r['h']})")
     await tab(pg, 'shapes'); await pick(pg, 1); pt = await pg.evaluate('window.__outlinePoint()'); await pick(pg, 'all')
     await click_at(pg, pt); got = await pg.inner_text('#sTitle')
     check(got != 'All shapes', f"{what}: clicking the head's outline still selects ({got})")
@@ -252,13 +254,20 @@ async def main():
         v0 = await pg.evaluate('window.__view()'); await pg.click('#zin'); await pg.click('#zin')
         check(await pg.inner_text('#zsel') == 'Zoom all' and await pg.is_enabled('#zsel'), 'with All shapes the zoom button says Zoom all')
         await pg.click('#zsel'); v1 = await pg.evaluate('window.__view()')
-        check(all(abs(v1[k] - v0[k]) < 1e-6 for k in 'sxy'), f'Zoom all fits everything ({v0} / {v1})')
+        check(all(abs(v1[k] - v0[k]) < 1e-6 for k in 'sxy'), f'Zoom all is Fit: every shape fills the frame ({v0} / {v1})')
         check(await pg.is_disabled('#kMinus') and await pg.is_disabled('#kPlus'), '− and + need one shape')
         await pick(pg, 11)
         check(await pg.inner_text('#sTitle') == 'Shape 12' and await pg.is_hidden('#allWarn'), 'clicking a row selects only it')
         check(await pg.inner_text('#zsel') == 'Zoom to shape', 'one shape: Zoom to shape')
         await tick(pg, 17)
         check(await pg.inner_text('#sTitle') == '2 selected' and await pg.evaluate('window.__targets()') == ['Shape 12', 'Shape 18'], 'ticking a box adds a shape')
+        await pg.click('#zsel'); v = await pg.evaluate('window.__view()'); x0, y0, x1, y1 = await pg.evaluate('window.__targetBox()')
+        st = await pg.evaluate("[document.getElementById('stage').clientWidth, document.getElementById('stage').clientHeight]")
+        bw, bh = (x1 - x0) * v['s'], (y1 - y0) * v['s']
+        check(abs(v['x'] + (x0 + x1) / 2 * v['s'] - st[0] / 2) < 2 and abs(v['y'] + (y0 + y1) / 2 * v['s'] - st[1] / 2) < 2 and (abs(bw - (st[0] - 60)) < 2 or abs(bh - (st[1] - 60)) < 2 or abs(v['s'] - 10) < 1e-6),
+              f'Zoom to shape on two shapes fills the frame with both ({bw:.0f} x {bh:.0f} in {st[0]} x {st[1]})')
+        lst = await pg.evaluate("(() => { const l = document.getElementById('list'); return l.classList.contains('open') ? l.scrollHeight - l.clientHeight : null; })()")
+        check(lst is None or lst <= 1, f'the open list is as tall as its rows: only the panel scrolls ({lst})')
         check(await pg.is_disabled('#kPlus') and await pg.inner_text('#sBest') == 'Best fit all', 'several: no − and +, Best fit all')
         await pg.click('#cSharp'); await ready(pg)
         o12, o18 = await by_name(pg, 'Shape 12'), await by_name(pg, 'Shape 18')
