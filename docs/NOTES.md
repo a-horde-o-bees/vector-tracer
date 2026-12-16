@@ -229,11 +229,28 @@ The bee's best fit, first as the tool found it (275 joints in the fit; 28 juncti
   first pixels of each line, were bent by that blend, so the halves of a curve were not paired.
 
 Crossings read past the blend (`src/trace/crossings.js`, below under the regions model) took it to 240 joints, 0.085
-px from the true edge on average (1.13 at most), and **no edge bends where it runs through a junction**. Still listed:
-4 places the fit is off by just over 1 px and 7 stretches of edge missed by up to 1.97 px (the same shallow wing
-meetings as before), and 2 corners on a smooth edge: the right wing's 116 degrees beside the thorax (as before) and
-15 degrees on the tight bend (4.9 px rounding) of the third stripe 8 px below where the left wing crosses it, which is
-the fitter's corner rule meeting a bend tighter than the rest of the drawing, not a crossing.
+px from the true edge on average (1.13 at most), and no edge bends where it runs through a junction. Left then: 4
+places off by just over 1 px, 7 stretches of edge missed by up to 1.97 px and a 116 degree corner on the right wing,
+all where a wing edge crosses the thorax's outline or its dark spot at a shallow angle.
+
+Those were not misplaced dots but missing ones. Measured against the true edges, the traced dots lie 0.11 px off on
+average all along a line (the size of the 0.25 px staircase), and only within 2 px of a meeting point more (0.23 px,
+1.1 at most). But 27 px of true edge had no dot within 1 px at all: where two curves cross at a shallow angle the
+wedge between them is under 2 px wide for 5 to 8 px either side, every pixel of it is a blend, and the map has no
+region there. The crossing came out as two meeting points 4 to 5 px either side of it (3.7 to 4.5 px from the true
+crossing), and where the wing edge crosses the spot's outline twice, 20 px apart, the lens between (1.9 px wide) was
+not a region at all. `src/trace/shallow.js` rebuilds these from the curves (below): now 220 joints, 0.081 px on
+average, **0.76 px at most, nothing off or missed by over 1 px**, the six shallow crossings 0.13 to 0.77 px from the
+true ones, and both lenses are regions of the right gray. The one finding left is 15 degrees on the tight bend (4.9
+px rounding) of the third stripe 8 px below where the left wing crosses it: the fitter's corner rule meeting a bend
+tighter than the rest of the drawing, not a crossing.
+
+Why the map loses them, measured: of the bee's 13,263 blended pixels, 151 are explained over 8 units (of 255) better
+by another pair of palette colors than the pair the tracer gave them (off by 26 to 43 against 1 to 2), and they sit
+exactly on the lost lenses, the wedge tips and the crossings. `label()` only lets a pixel take a color that has a flat
+patch within 3 px, so a sliver with no flat pixel is read as a blend of its two neighbours. Choosing each pixel's
+pair by which explains it best would put dots on those edges directly; not done yet (it changes every traced
+reference).
 - The antenna's middle bend is a curve in the drawing (the outside rounded at 12.6 px). The fit follows it with no
   corner, and with the largest corner rounding at 15 px or more the tool would list the corner that appears there as
   a corner on a smooth edge, giving the drawing's rounding beside it.
@@ -532,7 +549,9 @@ The browser keeps choices per image in `localStorage` under `vector-tracer:<hash
   - `regions.test.mjs`: the regions model on the bee and `split`, `three`, `stripe`, `hole` (made by drawing at 8x
     and box-filtering down): shared lines identical (reversed) in both neighbours' exported path data, every
     outline closed, joining the split disc gives the circle, each stripe edge crosses a bee wing's outline at one
-    meeting point, which stays when the wing is joined, and the wing runs smoothly through it, through lines have no kink (under 1 degree)
+    meeting point, which stays when the wing is joined, and the wing runs smoothly through it, the two lenses
+    under the wing edges are regions between two crossings each and the six shallow crossings are within 1 px of
+    the source drawing's, through lines have no kink (under 1 degree)
     and corners are corners (over 20 degrees), working file v3 round trip and the note for an old file
   - `workfile.test.mjs` as before
   - `truth.test.mjs`: the bee's source drawing painted through its map is `bee.png` (so the map is right), then the
@@ -690,6 +709,30 @@ with more pixels than 4096 x 4096 are refused (tracing works at 4x).
   - A short line between two meeting points that a curve runs along (one line leaves it at each point, as where
     a wing's edge and the thorax both end on an outline 2 px apart) is bridged: the lines either side are read
     and fitted together (`bridge`).
+- **Curves crossing at a shallow angle** (`src/trace/shallow.js`, before the pairs are read). The map shows such a
+  crossing as two meeting points with three lines each, joined by one line of up to 64 px that stands for both
+  curves, each point at the blunt tip of a wedge. Which curve is which follows from the colors: the line between has
+  a region L on its left and R on its right; at each end one of the other two lines has L beside it and one has R,
+  with the wedge between them. If the two wedges have different colors the curves cross once between the points
+  (each changes sides); if the same, twice (a lens) or not at all.
+  - Each of the four lines is read from where its wedge is 2 px wide (2 / tan of the angle between the two lines
+    there, 10 px at most), for as long as it runs smoothly: out to the first of 48, 32, 20, 12, 8 px over which a
+    curve of degree 1, 2 or 3 fits with rms 0.17 px and no dot over 0.6 px off (`sideFit`). The fit slides every
+    dot to its nearest point on the curve and fits again, six times, because a dot's place along the pixel
+    staircase is not its place along the curve (a diagonal staircase is 41% longer than the line). That gives the
+    point and direction at which each curve enters the gap.
+  - Across the gap each curve is one cubic leaving those two points in those two directions. The four handle
+    lengths are searched (pattern search) for the picture closest to the pixels: every pixel within 3 px of the
+    curves is sampled 4 x 4, each sample colored by which side of each curve it lies on (L, R, the wedge color, or
+    the color between the curves once they have crossed), and the squared difference from the image is summed. For
+    a lens that last color is not known, so the best one for each trial is solved for in closed form.
+  - One crossing: the two points and the line between become one meeting point where the cubics cross, and the four
+    lines are carried on along their cubics to it (only the dots within the blend are replaced). Two crossings:
+    the line between is replaced by the two cubics' stretches between the crossings, and the lens they enclose is a
+    new region (appended, so region numbers do not shift) whose color is the solved one, snapped to the palette
+    within the color tolerance. A lens over 3 px wide, a solved color within the tolerance of a neighbour's, or
+    any other number of crossings leaves the map as it was.
+  - The pairs and the direction of each curve at these crossings are handed to `runThrough` as known.
 
   `compute` applies these pairs at each anchor. Lines too short to be read past the blend fall back on the old
   rule: end directions from a quadratic through the first 1 to 8 px of the line, leaving out the end sample
@@ -746,7 +789,6 @@ check.
 - Region numbers follow the planar map's order, not reading order.
 - A meeting point exists only where three colors meet in the label map. Two colors meeting at a sharp bend are a
   corner inside a line, found as before.
-- Through directions are read past the blend at the point. Where two curves cross at a shallow angle and the
-  sliver between them is under about a pixel wide, the colors fold the sliver into a neighbour and one traced line
-  stands for both curves beyond the crossing, so one of them has to end there (the right wing over the thorax spot
-  on the bee).
+- Through directions are read past the blend at the point. A shallow crossing is rebuilt only where the map shows
+  the pattern above (two points of three lines each, the wedge regions found at both ends). A curve that ends on
+  another at a shallow angle (no crossing) is placed where it meets it when carried on, 2 px at most.

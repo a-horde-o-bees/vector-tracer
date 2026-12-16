@@ -29,10 +29,10 @@ test('bee: best fit against the source edges', async () => {
   const { S } = await measure('bee');
   assert.equal(S.junctions, 28, 'junctions found in the source');
   assert.ok(S.edge.mean <= 0.095, `mean distance from the fit to the edge ${S.edge.mean} px`);
-  assert.ok(S.edge.max <= 1.2, `largest distance from the fit to the edge ${S.edge.max} px`);
-  assert.ok(S.off.length <= 4, `places the fit is off the edge: ${JSON.stringify(S.off)}`);
-  assert.ok(S.missed.length <= 7, `places an edge is missed: ${JSON.stringify(S.missed)}`);
-  assert.ok(S.kink.length <= 2, `corners on smooth edges: ${JSON.stringify(S.kink)}`);
+  assert.ok(S.edge.max <= 0.85, `largest distance from the fit to the edge ${S.edge.max} px`);
+  assert.equal(S.off.length, 0, `places the fit is off the edge: ${JSON.stringify(S.off)}`);
+  assert.equal(S.missed.length, 0, `places an edge is missed: ${JSON.stringify(S.missed)}`);
+  assert.ok(S.kink.length <= 1, `corners on smooth edges: ${JSON.stringify(S.kink)}`);
   assert.equal(S.junction.length, 0, `junctions without a corner: ${JSON.stringify(S.junction)}`);
   assert.equal(S.through.length, 0, `edges bent where they run through a junction: ${JSON.stringify(S.through)}`);
 });

@@ -7,6 +7,8 @@
 //   meeting pts  - where three or more regions meet. Points under MERGE_PX apart are one meeting point, so a
 //                  crossing of two lines is one point; so are two a little further apart whose lines pair up
 //                  into two curves that cross (the blend of colors smeared the crossing: mergeCrossings).
+//                  Curves crossing at a shallow angle, whose thin wedges or lens the color map loses, are
+//                  rebuilt from the curves and the pixels (src/trace/shallow.js).
 //   your shapes  - made by joining regions that touch: the outline of the regions together, without the
 //                  boundaries between them. A new shape each time; its regions stay (hidden, to start with).
 //   hidden       - regions and shapes can be hidden: they stay here and can be used, but are left out of the SVG.
@@ -33,6 +35,7 @@ import { OpenShape } from './fitopen.js';
 import { rint, npMedian } from './num.js';
 import { EXPORT_DEFAULTS, okHex, r2, num } from './svg.js';
 import { readRaster } from './raster.js';
+import { resolveShallow } from './trace/shallow.js';
 import { outward, pairUp, across, sideCurve, bridge, onThrough, crossingAt, placeAt, CROSS_LEN, BRIDGE_LEN } from './trace/crossings.js';
 
 export const MERGE_PX = 1.5;      // meeting points this close (straight-line distance, px) and joined by an edge
@@ -98,7 +101,9 @@ export function* traceRegions(rgba, W, H, options = {}) {
     if (a >= 0) { pts[0] = vertices[a][0]; pts[1] = vertices[a][1]; pts[2 * m - 2] = vertices[b][0]; pts[2 * m - 1] = vertices[b][1]; }
     edges.push({ id, a, b, pts, left: e.left, right: e.right, len: elen(e.pts) });
   });
-  const through = runThrough(edges, vertices, members);
+  // curves crossing at a shallow angle, where the map lost the thin wedges or the lens between them
+  const known = resolveShallow(edges, vertices, members, regs, P.cols, { rgba, W, H, x0, y0, L: P.L, LW: P.W });
+  const through = runThrough(edges, vertices, members, known);
   yield;
   // regions and their outlines (loops of edges with the region on the left)
   const regions = regs.map((r, i) => ({ id: i, colorKey: r.color, area: r.area, background: r.background, clear: r.clear }));
@@ -155,7 +160,7 @@ function mergeCrossings(G, tiny, find, par, elen) {
 // crossings.js). Moves the vertices and the ends of their edges. Returns Map(vertex -> { pairs: [{ a, b, t }],
 // read: Set of the ends that could be read }), where a and b are ends [edge, atA] and t the direction (unit) the
 // curve leaves along b.
-function runThrough(edges, vertices, members) {
+function runThrough(edges, vertices, members, known = new Map()) {
   const endsAt = vertices.map(() => []);
   edges.forEach((e, k) => { if (e.a < 0) return; endsAt[e.a].push([k, true]); endsAt[e.b].push([k, false]); });
   const ptsOf = ([k, atA]) => { const p = edges[k].pts, m = p.length / 2, o = []; for (let q = 0; q < m; q++) { const i = atA ? q : m - 1 - q; o.push([p[2 * i], p[2 * i + 1]]); } return o; };
@@ -167,6 +172,10 @@ function runThrough(edges, vertices, members) {
   const out = new Map(), sidesAt = new Map(), curvesAt = new Map(), paired = new Set();
   endsAt.forEach((ends, v) => {
     if (ends.length < 3) return;
+    if (known.has(v)) {   // a crossing rebuilt from its curves (src/trace/shallow.js): its pairs and place are known
+      const ps = known.get(v); for (const p of ps) { paired.add(endKey(p.a)); paired.add(endKey(p.b)); }
+      out.set(v, { pairs: ps, read: new Set(ends.map(endKey)) }); return;
+    }
     const c = vertices[v], sides = ends.map(x => outward(c, readOf(x), members[v])), { pairs, read } = pairUp(sides);
     const curves = pairs.map(([i, j]) => across(sides[i], sides[j]));
     const ps = pairs.map(([i, j], q) => ({ a: ends[i], b: ends[j], t: curves[q] ? curves[q].t : null })).filter(p => p.t);
@@ -180,7 +189,7 @@ function runThrough(edges, vertices, members) {
   // short lines the curve they are part of runs along: bridged from the lines either side, closest first
   const cand = [];
   edges.forEach((e, k) => {
-    if (e.a < 0 || e.a === e.b || e.len > BRIDGE_LEN || !out.has(e.a) || !out.has(e.b)) return;
+    if (e.a < 0 || e.a === e.b || e.len > BRIDGE_LEN || !sidesAt.has(e.a) || !sidesAt.has(e.b)) return;
     if (paired.has(endKey([k, true])) || paired.has(endKey([k, false]))) return;
     endsAt[e.a].forEach((x, i) => { if (x[0] === k || paired.has(endKey(x))) return;
       endsAt[e.b].forEach((y, j) => { if (y[0] === k || y[0] === x[0] || paired.has(endKey(y))) return;

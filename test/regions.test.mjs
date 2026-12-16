@@ -153,6 +153,25 @@ test('bee: joining the pieces of a wing gives an outline that runs smoothly wher
   assert.ok(checkShared(M) >= 20);
 });
 
+test('bee: where a wing edge crosses the thorax spot twice at a shallow angle, the lens between is a region', async () => {
+  const M = await model('bee'), R = M.R, E = R.edges;
+  // the two lenses (wing over the dark spot, under 2 px wide: the color map alone loses them) come last
+  const lenses = R.regions.slice(-2), gray = R.palette.findIndex(h => h === '#b4b4b4');
+  assert.equal(R.regions.length, 30); assert.ok(gray >= 0, `palette ${R.palette}`);
+  for (const r of lenses) {
+    assert.equal(r.color, gray, 'the wing seen over the spot'); assert.ok(r.area > 10 && r.area < 40, `area ${r.area}`);
+    const sides = E.filter(e => e.left === r.id || e.right === r.id); assert.equal(sides.length, 2, 'two curves enclose it');
+    assert.ok(sides.every(e => e.a === sides[0].a && e.b === sides[0].b), 'between the same two crossings');
+    for (const v of [sides[0].a, sides[0].b]) {
+      assert.equal(E.filter(e => e.a === v || e.b === v).length, 4, 'a crossing of two curves');
+      assert.equal(R.through.get(v).pairs.length, 2, 'both curves run through it');
+    }
+  }
+  // the six shallow crossings, from the source drawing (tools/measure/truth.mjs): a meeting point within 1 px of each
+  const at = [[319.3, 223.8], [304.0, 237.5], [252.1, 185.5], [248.1, 205.6], [335.9, 232.8], [236.0, 175.6]];
+  for (const [x, y] of at) { const d = Math.min(...R.vertices.map(v => Math.hypot(v[0] - x, v[1] - y))); assert.ok(d < 1, `crossing (${x}, ${y}) is ${d.toFixed(2)} px off`); }
+});
+
 test('working file choices (version 3) round trip: shapes, hidden, order, line offsets and corners', async () => {
   const M = await model('bee');
   const s = joinRegions(M, [2, 26, 4, 5, 7]); fitAll(M);

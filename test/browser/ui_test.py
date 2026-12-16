@@ -537,9 +537,9 @@ async def main():
         async with pg.expect_file_chooser() as fc: await pg.click('#openImage')
         await (await fc.value).set_files(os.path.join(ROOT, 'test/images/bee.png')); await ready(pg)
         tm = await pg.evaluate('window.__timing'); print('        timing', tm)
-        ob = await objs(pg); check(len(ob) == 27 and all(o['kind'] == 'region' for o in ob), f'27 regions ({len(ob)})')
+        ob = await objs(pg); check(len(ob) == 29 and all(o['kind'] == 'region' for o in ob), f'29 regions, the two lenses under the wing edges among them ({len(ob)})')
         await open_list(pg); n_rows = await pg.locator('#list .srow').count()
-        check(n_rows == 29 and await pg.inner_text('#list .srow[data-k="bg"] .name') == 'Background', 'the selector lists All, Background and the 27 regions')
+        check(n_rows == 31 and await pg.inner_text('#list .srow[data-k="bg"] .name') == 'Background', 'the selector lists All, Background and the 29 regions')
         idx = {o['r']: o['i'] for o in ob}
         for r in WING: await tick(pg, idx[r])
         check(await pg.is_enabled('#joinGo'), 'five wing pieces ticked; Join is enabled')

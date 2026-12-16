@@ -18,6 +18,8 @@
 //                line is too short to be read itself, so the lines either side of it are read and fitted together
 //   onThrough  - a line too short to be read (BRIDGE_LEN or less, ending on another meeting point) read on through
 //                that point along the line there that carries on in its direction
+//   sideFit    - a side read for as long as it runs smoothly (up to 48 px), by distance to the curve (fitCurve),
+//                from where its dots are clean (cleanFrom): what src/trace/shallow.js carries across a gap
 //   placeAt    - the meeting point moved onto the curves that run through it: where two cross, where one line ends
 //                on the one curve that runs through (that line carried on to it), or else the nearest point of it
 export const SKIP = 2;            // px next to a meeting point left out: the blend bends the traced edge there
@@ -34,15 +36,15 @@ const DEG = Math.PI / 180;
 
 const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-12 ? [x / l, y / l] : [1, 0]; };
 
-// A line leaving a meeting point at c, as samples [s, x, y] every 0.25 px out to REACH, s measured from c.
+// A line leaving a meeting point at c, as samples [s, x, y] every 0.25 px out to reach, s measured from c (along it).
 // pts: [[x, y], ...] starting at (or next to) the meeting point. The line's far end is a meeting point too (or the
 // line closes on itself), so the last SKIP px of it are left out as well.
 // blend: for a meeting point merged from several that lay apart, where they lay: the blend spreads around each of
 // them, so samples within SKIP of any are left out too.
-export function outward(c, pts, blend = []) {
+export function outward(c, pts, blend = [], reach = REACH) {
   let total = Math.hypot(pts[0][0] - c[0], pts[0][1] - c[1]);
   for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-  const out = [], stop = Math.min(REACH, total - SKIP); let s = Math.hypot(pts[0][0] - c[0], pts[0][1] - c[1]);
+  const out = [], stop = Math.min(reach, total - SKIP); let s = Math.hypot(pts[0][0] - c[0], pts[0][1] - c[1]);
   out.push([s, pts[0][0], pts[0][1]]);
   for (let i = 1; i < pts.length && s <= stop; i++) {
     const a = pts[i - 1], b = pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 0.25));
@@ -70,6 +72,73 @@ function quad(S, deg = 2) {
   const cx = solve(bx), cy = solve(by);
   return cx && cy ? { cx, cy } : null;
 }
+// Least squares x(u), y(u) of degree deg (1 to 3) through samples [u, x, y]. Returns { at(u), d(u) (derivative) }.
+export function polyfit(S, deg) {
+  let lo = Infinity, hi = -Infinity; for (const [u] of S) { if (u < lo) lo = u; if (u > hi) hi = u; }
+  const mid = (lo + hi) / 2, half = Math.max((hi - lo) / 2, 1e-9), n = deg + 1;
+  const A = Array.from({ length: n }, () => new Array(n).fill(0)), bx = new Array(n).fill(0), by = new Array(n).fill(0), f = new Array(n);
+  for (const [u, x, y] of S) { const t = (u - mid) / half; f[0] = 1; for (let i = 1; i < n; i++) f[i] = f[i - 1] * t;
+    for (let i = 0; i < n; i++) { bx[i] += f[i] * x; by[i] += f[i] * y; for (let j = 0; j < n; j++) A[i][j] += f[i] * f[j]; } }
+  const M = A.map((r, i) => [...r, bx[i], by[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]]; if (Math.abs(M[c][c]) < 1e-12) return null;
+    for (let r = 0; r < n; r++) if (r !== c) { const g = M[r][c] / M[c][c]; for (let k = c; k < n + 2; k++) M[r][k] -= g * M[c][k]; }
+  }
+  const cx = M.map((r, i) => r[n] / r[i]), cy = M.map((r, i) => r[n + 1] / r[i]);
+  const ev = (c, t) => { let v = 0; for (let i = n - 1; i >= 0; i--) v = v * t + c[i]; return v; };
+  const dv = (c, t) => { let v = 0; for (let i = n - 1; i >= 1; i--) v = v * t + i * c[i]; return v / half; };
+  return { at: u => { const t = (u - mid) / half; return [ev(cx, t), ev(cy, t)]; }, d: u => { const t = (u - mid) / half; return [dv(cx, t), dv(cy, t)]; } };
+}
+const worst = (f, U) => { let m = 0; for (const [u, x, y] of U) { const p = f.at(u), e = Math.hypot(p[0] - x, p[1] - y); if (e > m) m = e; } return m; };
+// a long stretch of clean dots lies about 0.13 px (rms) off its true curve and now and then 0.5 px, so a long fit is
+// held to its rms, with a looser hold on the worst dot
+export const FIT_RMS = 0.17, FIT_WORST = 0.6;
+const fits = (f, U) => { let m = 0, q = 0; for (const [u, x, y] of U) { const p = f.at(u), e = Math.hypot(p[0] - x, p[1] - y); if (e > m) m = e; q += e * e; } return m <= FIT_WORST && Math.sqrt(q / U.length) <= FIT_RMS; };
+
+// polyfit, then each sample slid to the nearest point of the curve and the curve fitted again (REFIT times), so the
+// fit is by distance to the curve and not by where a sample lies along its pixel staircase (41% longer on a diagonal
+// than its true length). S is changed in place (its u's). Returns the fit, or null.
+export const REFIT = 6;
+export function fitCurve(S, deg) {
+  let f = polyfit(S, deg);
+  for (let it = 0; f && it < REFIT; it++) {
+    for (const q of S) { const p = f.at(q[0]), d = f.d(q[0]), dd = d[0] * d[0] + d[1] * d[1]; if (dd < 1e-12) continue;
+      q[0] += Math.max(-2, Math.min(2, ((q[1] - p[0]) * d[0] + (q[2] - p[1]) * d[1]) / dd)); }
+    f = polyfit(S, deg);
+  }
+  return f;
+}
+
+// Where the clean part of a side starts (px along it from the meeting point): past the blend, which at a shallow
+// meeting reaches further than SKIP (the lost tip of the wedge between two curves is capped off across it). The
+// first of CLEAN from which the next CLEAN_RUN px keep to a straight line or quadratic; SKIP if none does (the line
+// turns a corner there, or is short).
+export const CLEAN = [SKIP, 3, 4, 5, 6, 8], CLEAN_RUN = 10;
+export function cleanFrom(S) {
+  for (const k of CLEAN) {
+    const U = S.filter(([s]) => s >= k && s <= k + CLEAN_RUN); if (U.length < 8 || U[U.length - 1][0] - U[0][0] < MIN_SPAN + 2) break;
+    for (const deg of [1, 2]) { const f = polyfit(U, deg); if (f && worst(f, U) <= FIT_PX) return k; }
+  }
+  return SKIP;
+}
+
+// A side read for as long as it runs smoothly: from skip px out to the first of LONG_REACHES over which a curve of
+// degree 1, 2 or 3 fits (FIT_RMS, FIT_WORST). Returns { P, T (where the clean dots start, and the direction there,
+// unit, pointing back toward the meeting point), at, d, u (the curve and its parameter at P; it grows outward, about
+// a px per px), deg, reach } or null.
+export const LONG_REACHES = [48, 32, 20, 12, 8];
+export function sideFit(S, skip = SKIP) {
+  let lastN = -1;
+  for (const r of LONG_REACHES) {
+    const U = S.filter(([s]) => s >= skip && s <= skip + r); if (U.length < 8 || U[U.length - 1][0] - U[0][0] < MIN_SPAN + 2) return null;
+    if (U.length === lastN) continue; lastN = U.length;   // the side is shorter than the last reach
+    for (const deg of [1, 2, 3]) { const V = U.map(q => q.slice()), f = fitCurve(V, deg); if (!f || !fits(f, V)) continue;
+      const u = V[0][0], d = f.d(u), l = Math.hypot(d[0], d[1]) || 1; return { P: f.at(u), T: [-d[0] / l, -d[1] / l], at: f.at, d: f.d, u, deg, reach: r }; }
+  }
+  return null;
+}
+
 // How a side is read: past the blend, out to the first of REACHES over which a straight line, or failing that a
 // quadratic, keeps within FIT_PX of every sample (a corner further out would tilt the fit). Returns { U, q } (the
 // samples and the fit, x(s), y(s) = c0 + c1 s + c2 s^2) or null if too little of the side is past the blend.
