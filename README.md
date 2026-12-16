@@ -28,6 +28,9 @@ every shape is fitted, and you can change and export the result. Nothing is uplo
   pixels: its two edges are then read from the pixels directly (each pixel there is a mix of the color either side
   and the sliver's own, and how much of each lies across the line says where the edges are), and the crossing (or
   the thin lens between two crossings, as a region of its own) is put where the curves through those edges cross.
+  The same reading carries a sliver between two edges that leave a meeting point close together (a sail beside a
+  mast) on to where it really closes, and a line that ends on another is laid along its own curve up to the meeting
+  point, not along the hook the blend draws.
 - **Joining makes your own shapes.** Pick regions that touch and join them: the new shape is their outline
   together, without the lines between them. The regions stay (hidden, to start with) and can go into other shapes
   too; your shapes can overlap and you decide how they stack. What is fitted follows what is shown: a meeting
@@ -240,7 +243,8 @@ multi-color images through the old stacked path). Corners are checked twice: wit
 are exactly the Python reference's; as used, against the recorded `test/fixtures/<image>.junctions.json.gz`. The regions model is tested on the bee and on
 synthetic images (`split`, `three`, `stripe`, `hole`): shared lines identical on both sides, closed outlines,
 meeting points dissolving when regions are joined, lines running smoothly through meeting points, working files.
-Drawn corners and thin tips are checked against the source drawings' own points (`tips.test.mjs`).
+Drawn corners and thin tips are checked against the source drawings' own points (`tips.test.mjs`), and so are the
+meeting points of edges that leave one another at a shallow angle (`departures.test.mjs`).
 A refit after a corner change (or a pin, which the fitter still supports though the page no longer offers it), a
 fit done in a worker and the counts below best fit worked out in a worker are checked to be identical to a fresh fit
 on the page. `node tools/make_svg_fixtures.mjs` re-records the best-fit SVGs and the junctions after a deliberate change of rule. `python3 reference/make_fixtures.py`
@@ -256,7 +260,8 @@ one's best fit to where it stands. See `docs/NOTES.md` for how it all fits toget
   components, ellipse fitting as OpenCV computes them; color regions; `trace.js` puts ink together;
   `planar.js` cuts a multi-color image into regions, edges and meeting points; `crossings.js` reads which lines
   run on through a meeting point, past where the colors blend; `strip.js` reads the two edges of a strip too thin
-  for the map from its pixels; `shallow.js` rebuilds crossings at a shallow angle and the thin lenses between them;
+  for the map from its pixels; `shallow.js` rebuilds crossings at a shallow angle, the thin lenses between them, and slivers between edges that
+  leave a meeting point close together;
   `tips.js` finds drawn corners and sharp tips where their two edges meet and divides the line there)
 - `src/regionmodel.js`: the regions model (shown lines, meeting points, joining, shared fits, SVG, working file)
 - `src/raster.js`: image export settings, the output box and where the artwork goes in it; `src/name.js`: the

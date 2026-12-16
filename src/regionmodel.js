@@ -37,13 +37,16 @@ import { EXPORT_DEFAULTS, okHex, r2, num } from './svg.js';
 import { readRaster } from './raster.js';
 import { resolveShallow } from './trace/shallow.js';
 import { sharpenCorners } from './trace/tips.js';
-import { outward, pairUp, across, sideCurve, bridge, onThrough, crossingAt, placeAt, CROSS_LEN, BRIDGE_LEN } from './trace/crossings.js';
+import { outward, pairUp, across, sideCurve, bridge, onThrough, crossingAt, placeAt, cleanFrom, CROSS_LEN, BRIDGE_LEN, SKIP, MOVE_PX, FIT_PX } from './trace/crossings.js';
 
 export const MERGE_PX = 1.5;      // meeting points this close (straight-line distance, px) and joined by an edge
 export const MERGE_LEN = 2.5;     // no longer than this along the pixel cracks are one meeting point
 export const SPECK_PX = 6;        // specks of one color smaller than this (px) are merged into the color around them
 export const THROUGH_DEG = 20;    // two lines whose end directions are opposite within this run straight through
 const COS_THROUGH = Math.cos(THROUGH_DEG * Math.PI / 180);
+export const SIDE_REACH = 20;      // px of each line looked at from a meeting point (to find where its dots are clean)
+export const RELAY_MIN = 8;       // a line's last dots at a meeting point are laid again only if it is this long (px)
+export const RELAY_OFF = 0.75;    // ... and its curve passes within this (px) of the meeting point
 const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-12 ? [x / l, y / l] : [1, 0]; };
 
 // ================================================================ which model
@@ -175,14 +178,17 @@ function runThrough(edges, vertices, members, known = new Map()) {
     if (e.len > BRIDGE_LEN || far === (x[1] ? e.a : e.b) || endsAt[far].length < 3) return p;
     return onThrough(p, endsAt[far].filter(y => y[0] !== x[0]).map(ptsOf), members[far]);
   };
-  const out = new Map(), sidesAt = new Map(), curvesAt = new Map(), paired = new Set();
+  const out = new Map(), sidesAt = new Map(), curvesAt = new Map(), ownAt = new Map(), paired = new Set();
   endsAt.forEach((ends, v) => {
     if (ends.length < 3) return;
     if (known.has(v)) {   // a crossing rebuilt from its curves (src/trace/shallow.js): its pairs and place are known
       const ps = known.get(v); for (const p of ps) { paired.add(endKey(p.a)); paired.add(endKey(p.b)); }
       out.set(v, { pairs: ps, read: new Set(ends.map(endKey)) }); return;
     }
-    const c = vertices[v], sides = ends.map(x => outward(c, readOf(x), members[v])), { pairs, read } = pairUp(sides);
+    // each line as samples leaving the point, read from where its own dots are clean: the blend reaches SKIP px, and
+    // further where two of the lines leave close together (the tip of the region between them is lost, and their
+    // dots are drawn across it)
+    const c = vertices[v], sides = ends.map(x => { const S = outward(c, readOf(x), members[v], SIDE_REACH); S.skip = cleanFrom(S); return S; }), { pairs, read } = pairUp(sides);
     const curves = pairs.map(([i, j]) => across(sides[i], sides[j]));
     const ps = pairs.map(([i, j], q) => ({ a: ends[i], b: ends[j], t: curves[q] ? curves[q].t : null })).filter(p => p.t);
     for (const p of ps) { paired.add(endKey(p.a)); paired.add(endKey(p.b)); }
@@ -191,6 +197,12 @@ function runThrough(edges, vertices, members, known = new Map()) {
     const run = curves.filter(Boolean), stubs = ends.map((x, i) => i).filter(i => read[i] && !pairs.some(([a, b]) => a === i || b === i));
     if (run.length === 1 && stubs.length === 1) { const sc = sideCurve(sides[stubs[0]]); if (sc) run.push(sc); }
     sidesAt.set(v, sides); curvesAt.set(v, run);
+    // each line's own curve here, for laying its last dots again once the point is placed: the curve through for
+    // a pair (its first line at -s, its second at s), the line's own fit for one that ends here
+    const own = ends.map(() => null);
+    pairs.forEach(([i, j], q) => { if (curves[q]) { own[i] = { at: curves[q].at, sgn: -1 }; own[j] = { at: curves[q].at, sgn: 1 }; } });
+    ends.forEach((x, i) => { if (!own[i] && read[i]) { const sc = sideCurve(sides[i]); if (sc) own[i] = { at: sc.at, sgn: 1, stub: true }; } });
+    ownAt.set(v, { own, was: c.slice(), skip: sides.map(S => S.skip) });
   });
   // short lines the curve they are part of runs along: bridged from the lines either side, closest first
   const cand = [];
@@ -212,10 +224,33 @@ function runThrough(edges, vertices, members, known = new Map()) {
     if (!curvesAt.get(e.b).length) curvesAt.set(e.b, [{ at: s => B.at(s + e.len) }]);
   }
   const moved = [];
-  for (const [v, curves] of curvesAt) { const c = vertices[v], to = placeAt(c, curves); if (to !== c) moved.push([v, to]); }
+  for (const [v, curves] of curvesAt) { const c = vertices[v], to = placeAt(c, curves, MOVE_PX + Math.max(...sidesAt.get(v).map(S => S.skip)) - SKIP); if (to !== c) moved.push([v, to]); }
   for (const [v, to] of moved) {
     vertices[v] = to;
     for (const [k, atA] of endsAt[v]) { const p = edges[k].pts, j = atA ? 0 : p.length - 2; p[j] = to[0]; p[j + 1] = to[1]; }
+  }
+  // The last dots of each line at a meeting point lie in the blend: the map draws them toward the other lines there
+  // (a line ending on another hooks along it for a pixel or two). They are laid again along the line's own curve,
+  // read past the blend, from the meeting point out to its first clean dot. Short lines keep their dots.
+  const flat = q => { const o = new Float64Array(2 * q.length); q.forEach((p, i) => { o[2 * i] = p[0]; o[2 * i + 1] = p[1]; }); return o; };
+  for (const [v, { own, was, skip }] of ownAt) {
+    const V = vertices[v], blend = [was, ...members[v]];
+    endsAt[v].forEach((x, i) => {
+      const C = own[i], e = edges[x[0]]; if (!C || e.len < RELAY_MIN || e.a === e.b) return;
+      const pts = ptsOf(x); let d = 0, first = -1;
+      for (let q = 1; q < pts.length; q++) { d += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); if (d > skip[i] && blend.every(b => Math.hypot(pts[q][0] - b[0], pts[q][1] - b[1]) > SKIP)) { first = q; break; } }
+      if (first < 0 || d > e.len - SKIP - 1) return;
+      // where on the curve the first clean dot and the meeting point are
+      const near = (p, lo, hi) => { let best = lo, bd = Infinity; for (let u = lo; u <= hi; u += 0.05) { const q = C.at(C.sgn * u), g = Math.hypot(q[0] - p[0], q[1] - p[1]); if (g < bd) { bd = g; best = u; } } return [best, bd]; };
+      const [u1, off1] = near(pts[first], 0, d + 2), [u0, off0] = near(V, -MOVE_PX - skip[i], u1); if (off1 > FIT_PX || off0 > RELAY_OFF || u1 - u0 < 0.5) return;
+      // along the curve, shifted so that it starts on the meeting point (the shift fades out by the clean dot)
+      const c0 = C.at(C.sgn * u0), gap = [V[0] - c0[0], V[1] - c0[1]], out = [V], n = Math.max(2, Math.round((u1 - u0) / 0.25));
+      for (let q = 1; q < n; q++) { const u = u0 + (u1 - u0) * q / n, w = 1 - q / n, c = C.at(C.sgn * u); out.push([c[0] + gap[0] * w, c[1] + gap[1] * w]); }
+      out.push(...pts.slice(first));
+      e.pts = flat(x[1] ? out : out.reverse()); let len = 0; for (let q = 1; q < out.length; q++) len += Math.hypot(out[q][0] - out[q - 1][0], out[q][1] - out[q - 1][1]); e.len = len;
+      // a line that ends here leaves in its curve's direction
+      if (C.stub) { const c1 = C.at(C.sgn * (u0 + 0.25)), dir = unit(c1[0] - c0[0], c1[1] - c0[1]); if (x[1]) e.da = dir; else e.db = dir; }
+    });
   }
   return out;
 }
@@ -384,9 +419,9 @@ export function compute(M) {
     }
     st.pr = pr;
     if (!st.closed) { st.t0 = pr.d0.slice(); st.t1 = [-pr.d1[0], -pr.d1[1]]; st.thr = [null, null];
-      // at a corner the way the line leaves it is known from the trace (src/trace/tips.js)
+      // at a corner, and where a line ends on a meeting point, the way it leaves is known from the trace (src/trace/tips.js, runThrough)
       const [k0, d0] = st.seq[0], [k1, d1] = st.seq[st.seq.length - 1], da = d0 > 0 ? E[k0].da : E[k0].db, db = d1 > 0 ? E[k1].db : E[k1].da;
-      if (da && hard.has(st.va)) st.t0 = da.slice(); if (db && hard.has(st.vb)) st.t1 = [-db[0], -db[1]]; }
+      if (da) st.t0 = da.slice(); if (db) st.t1 = [-db[0], -db[1]]; }
   }
   // lines that run straight through an anchor share one direction there
   const ends = new Map();

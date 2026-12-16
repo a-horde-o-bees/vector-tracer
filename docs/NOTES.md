@@ -287,41 +287,46 @@ junction.
 
 | image | joints | mean px | max px | off | missed | kink | corner | junction | through | picture | far | source picture |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| airplane | 96 | 0.081 | 0.73 | 0 | 0 | 0 | 0 | 0 | 0 | 0.273 | 2 | 0.055 |
-| bee | 214 | 0.081 | 0.76 | 0 | 0 | 1 | 0 | 0 | 0 | 0.804 | 23 | 0.507 |
-| compass | 100 | 0.048 | 1.13 | 4 | 5 | 1 | 1 | 0 | 2 | 6.703 | 31 | 0.065 |
+| airplane | 74 | 0.071 | 0.54 | 0 | 0 | 0 | 0 | 0 | 0 | 0.238 | 1 | 0.055 |
+| bee | 196 | 0.082 | 0.47 | 0 | 0 | 0 | 0 | 0 | 1 | 0.81 | 37 | 0.507 |
+| compass | 56 | 0.04 | 0.65 | 0 | 0 | 0 | 0 | 0 | 0 | 6.639 | 0 | 0.065 |
 | gear | 58 | 0.039 | 0.17 | 0 | 0 | 0 | 0 | 0 | 0 | 0.133 | 0 | 0.051 |
-| house | 79 | 0.03 | 0.7 | 0 | 0 | 0 | 0 | 0 | 1 | 0.173 | 2 | 0.066 |
+| house | 72 | 0.021 | 0.18 | 0 | 0 | 0 | 0 | 0 | 0 | 0.107 | 0 | 0.066 |
 | key | 20 | 0.045 | 0.33 | 0 | 0 | 0 | 0 | 0 | 0 | 0.115 | 0 | 0.039 |
-| owl | 127 | 0.075 | 1.39 | 5 | 7 | 2 | 2 | 4 | 5 | 0.452 | 84 | 0.074 |
-| rainbow | 46 | 0.063 | 0.25 | 0 | 0 | 0 | 0 | 0 | 0 | 0.426 | 3 | 0.06 |
-| rocket | 89 | 0.068 | 0.7 | 0 | 0 | 0 | 0 | 0 | 2 | 0.329 | 9 | 0.061 |
-| sailboat | 54 | 0.042 | 1.38 | 2 | 3 | 4 | 0 | 0 | 0 | 0.282 | 100 | 0.027 |
-| umbrella | 70 | 0.069 | 1.39 | 2 | 4 | 2 | 0 | 0 | 2 | 0.283 | 4 | 0.031 |
+| owl | 95 | 0.062 | 0.42 | 0 | 0 | 0 | 0 | 3 | 0 | 0.339 | 33 | 0.074 |
+| rainbow | 46 | 0.072 | 0.25 | 0 | 0 | 0 | 0 | 0 | 0 | 0.431 | 2 | 0.06 |
+| rocket | 76 | 0.065 | 0.7 | 0 | 0 | 0 | 0 | 0 | 0 | 0.321 | 2 | 0.061 |
+| sailboat | 34 | 0.043 | 0.44 | 0 | 0 | 0 | 0 | 0 | 0 | 0.197 | 5 | 0.027 |
+| umbrella | 55 | 0.056 | 0.53 | 0 | 0 | 0 | 0 | 0 | 0 | 0.176 | 4 | 0.031 |
 
-Along a line the fit is right everywhere: 0.03 to 0.08 px. Before corners and tips were read (below) every finding
-was looked at in its overlay, and they were four things, each at the last few pixels before a corner or a meeting
-point. The first and the last are now handled; the middle two are what the table still shows:
+Along a line the fit is right everywhere: 0.02 to 0.08 px. Before any of what follows was built every finding was
+looked at in its overlay, and they were four things, each at the last few pixels before a corner or a meeting point:
 
-- **A sharp tip cut short** (handled on the compass's spikes and needle and the rocket's fins and crescent; the
-  owl's feet and brows are not read yet, and its off 5 and missed 7 stand). Two
-  edges closing to a point are followed until they are about 2 px apart and joined there with a round end. The
-  compass's eight spikes lost 4 px each (2.3 px the short ones), the owl's feet 3.7 px and the notch between its
-  brows over 4 px, the rocket's fins 1.9 px and its crescent 1.8 px.
+- **A sharp tip cut short.** Two edges closing to a point are followed until they are about 2 px apart and joined
+  there with a round end. The compass's eight spikes lost 4 px each (2.3 px the short ones), the owl's feet 3.7 px
+  and the notch between its brows over 4 px, the rocket's fins 1.9 px and its crescent 1.8 px.
 - **An edge leaving another at a shallow angle.** Each sail of the boat leaves the mast's edge along it; the white
-  wedge between them is under 2 px wide for 30 px, and the fit starts it 30 px late. The same at the umbrella's top
-  (three shapes leave one point along the same curve) and the owl's ear tufts. This is the bee's shallow crossing
-  with one curve ending instead of crossing, which `shallow.js` does not take.
+  wedge between them is under 2 px wide for 30 px, and the fit started it 30 px late. The same at the umbrella's top
+  (three shapes leave one point along the same curve) and the owl's ear tufts.
 - **A hook where an edge ends on another.** The last pixel or two of the ending edge bend along the edge it meets:
   1 to 1.4 px off and a bend of 11 to 46 degrees in the edge running through (rocket, airplane, owl, umbrella, the
   house's chimney, the compass's needle on its hub).
-- **A drawn corner rounded** (handled). 4 of the house's 16 window corners (0.7 px), two 70 degree corners of the
-  airplane, one step of the key, the rocket's nose.
+- **A drawn corner rounded.** 4 of the house's 16 window corners (0.7 px), two 70 degree corners of the airplane,
+  one step of the key, the rocket's nose.
 
-In all four the lines either side are right and the true point is where they meet when carried on; the fit follows
-the dots instead, and the dots there are blends of three colours or of a strip too thin to have a flat pixel. That is
-the case for fitting each curve whole from its clean dots and taking corners, tips and meeting points from where the
-curves intersect: built for corners and tips (next section), not yet for the two kinds at meeting points.
+In all four the lines either side are right and the true point is where they meet when carried on; the fit followed
+the dots instead, and the dots there are blends of three colours or of a strip too thin to have a flat pixel. All
+four are now taken from where the curves, read clear of the blend, meet: corners and tips in *Corners and tips*,
+hooks and edges leaving at a shallow angle in *Hooks and slivers at meeting points* (both below). What the table
+still shows:
+
+- **owl, junction 3.** Two are where a wing's edge crosses the body's (88, 107 and its mirror image): past the
+  crossing the two source curves run 0.1 to 0.3 px apart for 50 px, the fit carries the sliver between them on to
+  where it closes, and the tool, which does not count a sliver under 0.75 px, expects a corner at the crossing.
+  The third (84.5, 146) is a concave corner of under 30 degrees between two curved edges, drawn smooth.
+- **bee, through 1.** One edge bends 15 degrees at a crossing (241.6, 393.2); it is within 0.3 px of the source.
+- **far.** The bee's 37 pixels and the owl's 33 are stretches where a long piece is 0.4 to 0.5 px off, inside the
+  fit tolerance, and two of the owl's feet.
 
 Two more things the table shows:
 
@@ -374,9 +379,15 @@ right angle, four pixels at the tip of a thin spike. The fitter then had to find
   two corners that lie closer than their own reach.
 - **The direction at the corner** is fixed for the fitter, and a few degrees wrong skews a whole arc (0.3 px at the
   middle of 55 px). It is read again once the corner is known (`leaveDir`): a quadratic through the part's points
-  over 12 px, made to pass through the corner where that costs nothing, free where the corner is a little off the
-  edge's own curve. Letting the piece at a corner choose its own direction from a fan was tried and was worse
-  (fewer points, longer pieces).
+  over the longest of 48, 24, 12 and 6 px it keeps to, made to pass through the corner where that costs nothing,
+  free where the corner is a little off the edge's own curve. Letting the piece at a corner choose its own
+  direction from a fan was tried and was worse (fewer points, longer pieces). A tip's edges as read are only a few
+  px long and may sit up to 0.75 px from the traced dots where they join them, so a read that starts at the tip
+  only ever passed over 6 px: the compass needle's edges came out 0.4 and 1.5 degrees wrong, which bows a 104 px
+  edge by 0.5 px. A tip's direction is now read first from the traced dots past its read edges. Those lie on a
+  quarter-pixel grid and keep to a true curve by 0.10 to 0.12 px rms (0.16 to 0.28 at worst), so that read has its
+  own tolerance (`LEAVE_DOTS`: 0.13 rms, 0.3 at worst; a curve that does not fit measured 0.31 and 0.83). The
+  needle's edges are now 0.1 degrees from the source's.
 - **Cost.** A corner cannot be switched to rounded in the page any more: it is not a corner of a line but the end
   of two. And each part between corners is fitted to the fit tolerance on its own, so an arc between two corners
   can now be a single curve 0.3 px off where the closed outline had more points: the picture score went up on the
@@ -387,6 +398,89 @@ right angle, four pixels at the tip of a thin spike. The fitter then had to find
 - `prep.js` `junctions` had a tie to break: at a right angle along the pixel grid the two samples either side of
   the corner are equally near it, and moving to the other one left a side with less than no room, so the corner was
   dropped or kept by the last bit of a float. A tie now keeps the sample it started from.
+
+### Hooks and slivers at meeting points
+
+The two kinds of fault left at meeting points after corners and tips. Neither compares a drawing with the image:
+both read curves clear of the blend and put the meeting point where they meet.
+
+**Capped tips and cusps** (`tips.js`, more of the above). The owl's feet and the notch between its brows were not
+found as tips: the map puts a flat cap across such a tip, so the line has two bends a few px apart and neither is
+a corner of under 60 degrees by itself; and their edges are curved, so the two quadratics do not meet where they
+are carried on.
+
+- Two bends within 5 px along the line (`CAP_PX`) are tried as the two ends of one tip's cap first, each on its own
+  if that is no corner.
+- Edges that close without meeting (under 60 degrees between them) are still a tip: it is looked for along the
+  line between them, up to 16 px on.
+- Edges that curve toward each other close later than the straight fall of their widths says. The point is no
+  nearer than 1 px (`TIP_BLUR`) short of where all but 5% of the tip's color past the 1 px station has been met; on
+  a straight tip the blur carries its color that far past the point, so there nothing changes. (Taking that place
+  itself moved straight tips: the compass's mean went from 0.043 to 0.049.)
+- The traced line can leave a tip's edges before the stretch they are read from (the compass's dark needle: the read
+  starts where the tip is 2.1 px wide, 4.7 px from its point, and the line has already turned across). The read
+  edges are then carried back up to 2 px along their straight fall to reach it (`TIP_EXT`); that tip was the
+  compass's last finding (4 px cut off).
+
+**Hooks** (`runThrough` in `regionmodel.js`). A line that ends on another is drawn by the map toward that line for
+its last pixel or two.
+
+- Each side of a meeting point is read from where its own dots are clean (`cleanFrom`), not from a fixed 2 px. The
+  blend reaches 4 px where the tip of a region between two lines is lost, and a side read from inside it pointed
+  the wrong way: with a fixed start, re-laying made three through lines on the airplane bend.
+- The meeting point may move onto its curves by 2 px more than the longest of those clean starts (`placeAt`).
+- Then the blend dots of every line with a curve there (a through pair's, or a line's own where it ends) are laid
+  again along that curve, from the meeting point out to the first clean dot, when the curve passes within 0.75 px
+  of the point (`RELAY_OFF`) and the line is 8 px or longer. A line that ends there leaves in its curve's
+  direction (`da` / `db`, as at a corner).
+- Two other ways of giving a line that ends its direction were measured and are not used. Leaving it to the fitter:
+  better on the sailboat (picture 0.197 to 0.133) and rocket, worse on the airplane (0.238 to 0.258) and umbrella,
+  and two kinks came back on the owl. Reading it over up to 48 px like a tip's: better on the airplane and sailboat,
+  worse on the rainbow (mean 0.072 to 0.086), whose arcs a quadratic over 48 px does not follow.
+
+**Slivers** (`resolveShallow` in `shallow.js`, after the crossings). Two edges leave a meeting point close together
+with a strip of a third color between them. The map closes the strip off where it is 2 to 3 px wide, puts the
+meeting point there, and draws one line from there on: the sailboat's sails for 30 px, the owl's wings for 60.
+
+- From such a point the strip's two edges are read from the pixels along the one line (`stripEdges`, as for a
+  shallow crossing), from the first station clear of anything else at the point, for as long as the strip is open
+  (0.08 px) and keeps narrowing. Where it widens again by 0.1 px (`RISE`) something else has come in beside it and
+  the reading stops at the narrowest: 6 px short of the sail's tip its other edge comes into the 4 px either side
+  that are read, and the widths rose from 0.6 to 2.8.
+- **It closes on the way.** The meeting point is moved to where it closes, the two lines run on along the read
+  edges, and the one line starts there.
+- **It is open as far as it can be read.** It closes where its two edges, each as the straight line through its
+  last 12 px, meet when carried on. If that is within 4 px of the far meeting point, both edges run on to that
+  point and the one line goes. The point itself is moved only when the strip's color is on its far side too: then
+  the strip's two edges touch there and nothing else places it (the sail's tip on the mast), and it is put at the
+  point nearest to four lines, the strip's two edges and the two lines beyond, each read clear of the point. With
+  the strip's edges alone it came out 1.4 px past the tip; with all four, 0.2 px. Where something else lies on the
+  far side the strip runs on under it and the point stays (the umbrella's outer band under its pole).
+- **One side only.** Where four or more lines meet, the strip may lie between one line of the map and a line the
+  map does not have (the umbrella's lighter band under the pole: the map has the band's lower edge, which hooks up
+  to the pole's corner, and no edge between band and pole). The map's line is laid along the strip's edge as read
+  and a new line is made from the meeting point to where the strip closes.
+- The longest strips are taken first, and one whose lines or points have changed since is read again. In any
+  order, the sail's tip, 1.8 px out of place because of its own sliver, read as the start of a strip 3.5 px long
+  along the mast and was moved the wrong way.
+- A strip of 3 px is taken up too (the compass's needle on its hub, the house, the airplane): the meeting point
+  moves to where the strip closes, which is what it is.
+
+Over the eleven images, against the commit before (the same tool on both): off 13 to 0, missed 19 to 0, kink 10 to 0,
+corner 3 to 0, junction 4 to 3, through 7 to 1; the picture score fell on eight (owl 0.452 to 0.339, sailboat 0.282
+to 0.197, umbrella 0.283 to 0.176, house 0.173 to 0.107) and rose a little on two (bee 0.804 to 0.81, rainbow
+0.426 to 0.431, with its mean edge distance up from 0.063 to 0.072: the cause was not found; it is not the
+direction given to lines that end). `test/departures.test.mjs` checks the sails' tips, the umbrella's sliver and
+the owl's ear tufts against the sources' own points.
+
+The measuring tool changed in two places with this, because the fit now puts corners where it had none:
+
+- A source line that turns at a junction (a sail's tip touching the mast) is not one that runs through it. The
+  tool read a place a step along from the tip as straight and reported a 45 degree bend at every such tip.
+- The point of a sliver, where the fit's line turns straight back (over 170 degrees), is two edges meeting and not
+  a kink on a smooth edge; off and missed judge it. Without this the two tips of the umbrella's sliver and the
+  owl's two long ones count as kinks. The umbrella's sit 1.4 px either side of where its arcs touch (the strip is
+  under 0.08 px wide between them).
 
 ## Detection settings (branch `detect-settings`)
 
@@ -682,6 +776,8 @@ The browser keeps choices per image in `localStorage` under `vector-tracer:<hash
   - `tips.test.mjs`: drawn corners and thin tips become meeting points at the source's own points (compass, key,
     airplane, gear), corners drawn rounded do not (the bee's stripe ends, the airplane's tail tips), and a divided
     edge's parts carry the corner and the direction they leave it in
+  - `departures.test.mjs`: slivers between edges that leave a meeting point close together are carried on to where
+    they close (the sailboat's sails on its mast, the umbrella's band under its pole, the owl's ear tufts)
   - `regions.test.mjs`: the regions model on the bee and `split`, `three`, `stripe`, `hole` (made by drawing at 8x
     and box-filtering down): shared lines identical (reversed) in both neighbours' exported path data, every
     outline closed, joining the split disc gives the circle, each stripe edge crosses a bee wing's outline at one

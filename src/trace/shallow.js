@@ -16,11 +16,13 @@
 //   two crossings  - the wedges have the same color, and between them the strip closes and the pixels show another
 //                    color: a lens. The line between is replaced by the lens's two edges, and the lens is a new
 //                    region of that color.
+//   a sliver       - a wedge at one end only: two edges that leave a meeting point close together. Its two edges
+//                    are carried on to where it closes, and the meeting point is put there.
 //
 // Only the dots within the blend are replaced; every other dot stays as traced.
 // (crossings.js reads the lines at one meeting point; this file rebuilds what lies between two)
 import { outward, cleanFrom, sideFit, spanFit, sideDir, offOpposite, SKIP, THROUGH_DEG } from './crossings.js';
-import { stripEdges, unmix } from './strip.js';
+import { stripEdges, unmix, HALF } from './strip.js';
 import { UP } from './planar.js';
 import { MERGE } from './regions.js';
 
@@ -30,6 +32,9 @@ export const WEDGE_PX = 2, WEDGE_MAX = 10;   // a line's own dots are clean from
 export const OFF_MAX = 10;        // a strip is read where its pixels are within this of a mix of its three colors
 export const W_END = 0.08;        // ... and it is at least this wide (px): under it the strip has closed
 export const LENS_MIN_PX = 0.5;   // a lens is at least this wide at its widest
+export const DEPART_MIN = 3;      // a strip at one end of a line is taken up when it can be read this far (px) from the meeting point
+export const RISE = 0.1;           // ... and is read for as long as it keeps narrowing: to before it is this much (px) wider than it has been
+export const CLOSE_NEAR = 4;      // a strip that stays open is run on to the far meeting point when its edges meet within this (px) of it
 export const NEAR_PX = 3;         // the two curves are fitted and crossed within this of the gap between their dots
 const LONG = 100, DEG = Math.PI / 180;
 const elen = p => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return s; };
@@ -68,6 +73,21 @@ export function resolveShallow(edges, vertices, members, regs, cols, img) {
     }
     return pts;
   };
+  // at each end: the line with L beside it, the line with R beside it, and the wedge W between them
+  const pick = (o, L, R) => {
+    const has = (x, r) => edges[x[0]].left === r || edges[x[0]].right === r, oth = (x, r) => edges[x[0]].left === r ? edges[x[0]].right : edges[x[0]].left;
+    const l = o.find(x => has(x, L) && !has(x, R)), r = o.find(x => has(x, R) && !has(x, L)); if (!l || !r || l === r) return null;
+    const w = oth(l, L); return w >= 0 && w === oth(r, R) && w !== L && w !== R ? { l, r, w } : null;
+  };
+  // how shallow each end is, and where each of its two lines' own dots are clean: from where the other line is
+  // WEDGE_PX away (nearer the tip the wedge has no flat pixel and its two edges are drawn toward each other)
+  const open = (l, r, v) => { const a = outward(vertices[v], strand(l, v), [], LONG), b = outward(vertices[v], strand(r, v), [], LONG), fa = sideFit(a, cleanFrom(a)), fb = sideFit(b, cleanFrom(b)); if (!fa || !fb) return null;
+    const t = Math.acos(Math.max(-1, Math.min(1, fa.T[0] * fb.T[0] + fa.T[1] * fb.T[1]))) / DEG; if (t > SHALLOW_DEG) return null;
+    const wide = (s, o) => { for (const [u, x, y] of s) { if (u > WEDGE_MAX) break; let d = Infinity; for (const q of o) { const e = Math.hypot(q[1] - x, q[2] - y); if (e < d) d = e; } if (d >= WEDGE_PX) return u; } return WEDGE_MAX; };
+    const side = (x, s, o) => { const skip = Math.max(cleanFrom(s), wide(s, o)), pts = ptsFrom(x), own = []; let d = 0;
+      for (let i = 0; i < pts.length; i++) { if (i) d += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (d > skip + 0.1) own.push(pts[i]); }
+      return { x, skip, own, far: s.filter(q => q[0] >= skip).map(q => [q[1], q[2]]) }; };   // own: the line's clean dots; far: those of its whole curve
+    return { l: side(l, a, b), r: side(r, b, a) }; };
   let nextId = edges.reduce((m, e) => Math.max(m, e.id), -1) + 1, n = 0;
   const cand = edges.map((e, k) => k).filter(k => { const e = edges[k]; return e.a >= 0 && e.a !== e.b && e.len <= MERGED_LEN; }).sort((i, j) => edges[i].len - edges[j].len || i - j);
   for (const k of cand) {
@@ -76,22 +96,7 @@ export function resolveShallow(edges, vertices, members, regs, cols, img) {
     if (endsAt[V1].length !== 3 || endsAt[V2].length !== 3 || L < 0 || R < 0) continue;
     const o1 = endsAt[V1].filter(x => x[0] !== k), o2 = endsAt[V2].filter(x => x[0] !== k);
     if (o1.length !== 2 || o2.length !== 2 || [...o1, ...o2].some(x => edges[x[0]].a === edges[x[0]].b) || o1.some(x => o2.some(y => y[0] === x[0]))) continue;
-    // at each end: the line with L beside it, the line with R beside it, and the wedge W between them
-    const pick = o => {
-      const has = (x, r) => edges[x[0]].left === r || edges[x[0]].right === r, oth = (x, r) => edges[x[0]].left === r ? edges[x[0]].right : edges[x[0]].left;
-      const l = o.find(x => has(x, L) && !has(x, R)), r = o.find(x => has(x, R) && !has(x, L)); if (!l || !r || l === r) return null;
-      const w = oth(l, L); return w >= 0 && w === oth(r, R) && w !== L && w !== R ? { l, r, w } : null;
-    };
-    const e1 = pick(o1), e2 = pick(o2); if (!e1 || !e2) continue;
-    // how shallow each end is, and where each of its two lines' own dots are clean: from where the other line is
-    // WEDGE_PX away (nearer the tip the wedge has no flat pixel and its two edges are drawn toward each other)
-    const open = (l, r, v) => { const a = outward(vertices[v], strand(l, v), [], LONG), b = outward(vertices[v], strand(r, v), [], LONG), fa = sideFit(a, cleanFrom(a)), fb = sideFit(b, cleanFrom(b)); if (!fa || !fb) return null;
-      const t = Math.acos(Math.max(-1, Math.min(1, fa.T[0] * fb.T[0] + fa.T[1] * fb.T[1]))) / DEG; if (t > SHALLOW_DEG) return null;
-      const wide = (s, o) => { for (const [u, x, y] of s) { if (u > WEDGE_MAX) break; let d = Infinity; for (const q of o) { const e = Math.hypot(q[1] - x, q[2] - y); if (e < d) d = e; } if (d >= WEDGE_PX) return u; } return WEDGE_MAX; };
-      const side = (x, s, o) => { const skip = Math.max(cleanFrom(s), wide(s, o)), pts = ptsFrom(x), own = []; let d = 0;
-        for (let i = 0; i < pts.length; i++) { if (i) d += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (d > skip + 0.1) own.push(pts[i]); }
-        return { x, skip, own, far: s.filter(q => q[0] >= skip).map(q => [q[1], q[2]]) }; };   // own: the line's clean dots; far: those of its whole curve
-      return { l: side(l, a, b), r: side(r, b, a) }; };
+    const e1 = pick(o1, L, R), e2 = pick(o2, L, R); if (!e1 || !e2) continue;
     const s1 = open(e1.l, e1.r, V1), s2 = s1 && open(e2.l, e2.r, V2); if (!s2) continue;
     const odd = regs[e1.w].color !== regs[e2.w].color;
     if ([s1.l, s1.r, s2.l, s2.r].some(f => f.own.length < 2)) continue;
@@ -162,6 +167,103 @@ export function resolveShallow(edges, vertices, members, regs, cols, img) {
     made.push([V1, [[ref(e1.l), [edges[ka], true], dirAt(X1.A, X1.ua)], [ref(e1.r), [edges[kb], true], dirAt(X1.B, X1.ub)]]]);
     made.push([V2, [[[edges[ka], false], ref(e2.l), dirAt(X2.A, X2.ua)], [[edges[kb], false], ref(e2.r), dirAt(X2.B, X2.ub)]]]);
   }
+  // One wedge, at one end of a line: two edges that leave a meeting point close together, with a strip of a third
+  // color between them too thin for the map. The map closes the strip off where it is a pixel or two wide and
+  // draws one line from there on. The strip's two edges are read from the pixels along that line for as far as it
+  // stays open, and the two edges are carried on along them: to where the strip closes, which becomes the meeting
+  // point, or, when it stays open all the way, to the meeting point at the line's far end, and the line goes.
+  // The longest strips are taken up first: a meeting point drawn in the wrong place by one strip can look like the
+  // start of another.
+  //
+  // Where more than three lines meet, the strip may have a line of the map on one side only: past the meeting point
+  // its color lies between that line and another (`by`) that has neither of the colors of the line read along. Then
+  // the strip's other edge is a line the map does not have.
+  const sides = (o, L, R) => {
+    if (o.length === 2) { const e = pick(o, L, R); return e ? [e] : []; }
+    const has = (x, r) => edges[x[0]].left === r || edges[x[0]].right === r, oth = (x, r) => edges[x[0]].left === r ? edges[x[0]].right : edges[x[0]].left;
+    const ls = o.filter(x => has(x, L) && !has(x, R)), rs = o.filter(x => has(x, R) && !has(x, L)); if (ls.length !== 1 || rs.length !== 1 || ls[0] === rs[0]) return [];
+    const wl = oth(ls[0], L), wr = oth(rs[0], R); if (wl === wr) return [];
+    const by = (x, w) => { const q = o.filter(y => y !== x && has(y, w)); return q.length === 1 && !has(q[0], L) && !has(q[0], R) ? q[0] : null; };
+    return [wl >= 0 && wl !== R ? { l: ls[0], r: null, w: wl, by: by(ls[0], wl) } : null, wr >= 0 && wr !== L ? { l: null, r: rs[0], w: wr, by: by(rs[0], wr) } : null].filter(e => e && e.by);
+  };
+  const read = (v, mx) => {
+    const k = mx[0], m = edges[k]; if (deadV.has(v) || endsAt[v].length < 3 || dead.has(k) || m.a === m.b || m.len < DEPART_MIN + SKIP) return null;
+    const L = mx[1] ? m.left : m.right, R = mx[1] ? m.right : m.left; if (L < 0 || R < 0) return null;   // walking from v: L on the left
+    const o = endsAt[v].filter(x => x[0] !== k); if (o.some(x => edges[x[0]].a === edges[x[0]].b || dead.has(x[0]))) return null;
+    let best = null;
+    for (const e of sides(o, L, R)) {
+      const sd = open(e.l || e.by, e.r || e.by, v); if (!sd || (e.l && sd.l.own.length < 2) || (e.r && sd.r.own.length < 2)) continue;
+      const line = ptsFrom(mx), nl = line.length, E = stripEdges(line, cols[regs[L].color], cols[regs[e.w].color], cols[regs[R].color], img);
+      // read from the first station clear of whatever else is at the meeting point (within SKIP px), while it is open
+      // and keeps narrowing: where it widens again, something else has come in beside it
+      let i0 = 0; for (let d = 0; i0 < nl && E[i0].off > OFF_MAX; i0++) { if (i0) d += Math.hypot(line[i0][0] - line[i0 - 1][0], line[i0][1] - line[i0 - 1][1]); if (d > SKIP) break; }
+      if (i0 >= nl || E[i0].off > OFF_MAX) continue;
+      let i1 = i0 - 1, lo = Infinity, iLo = -1, shut = false;
+      while (i1 + 1 < nl) { const g = E[i1 + 1]; if (g.off > OFF_MAX) break; if (g.w < W_END) { shut = true; break; } if (g.w < lo) { lo = g.w; iLo = i1 + 1; } else if (g.w > lo + RISE) break; i1++; }
+      if (!shut) i1 = iLo;
+      if (i1 < i0) continue;
+      let run = 0; for (let i = 1; i <= i1; i++) run += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+      if (run >= DEPART_MIN && (!best || run > best.run)) best = { v, mx, e, sd, line, E, i0, i1, run, shut };
+    }
+    return best;
+  };
+  const found = [];
+  for (let v = 0; v < vertices.length; v++) if (endsAt[v].length >= 3) for (const mx of endsAt[v]) { const f = read(v, mx); if (f) found.push(f); }
+  found.sort((p, q) => q.run - p.run || p.v - q.v);
+  const usedE = new Set(), usedV = new Set();   // what has changed since the strips were read: one touching any of it is read again
+  for (let f of found) {
+    if (usedV.has(f.v) || [f.mx, f.e.l, f.e.r].some(x => x && usedE.has(x[0]))) { f = endsAt[f.v].some(x => x[0] === f.mx[0] && x[1] === f.mx[1]) ? read(f.v, f.mx) : null; if (!f) continue; }
+    const { v, mx, e, sd, line, E, i0, i1, run, shut } = f, k = mx[0], m = edges[k], V2 = mx[1] ? m.b : m.a;
+    const mid = i => [(E[i].a[0] + E[i].b[0]) / 2, (E[i].a[1] + E[i].b[1]) / 2];
+    const left = m.len - run, edge = key => { const q = []; for (let i = i1; i >= i0; i--) q.push(E[i][key]); return q; };   // each from where the strip was last read, back to v
+    // a line laid from its new end p: p, the strip's edge as read (leaving out what lies within a step of p), then its own clean dots
+    const lay = (p, strip, own) => { const q = strip.filter(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.3), o = [p];
+      if (q.length) { const d = Math.hypot(q[0][0] - p[0], q[0][1] - p[1]), N = Math.floor(d / 0.25); for (let i = 1; i < N; i++) o.push([p[0] + (q[0][0] - p[0]) * i / N, p[1] + (q[0][1] - p[1]) * i / N]); }   // straight on to p from where the strip was last read
+      return [...o, ...q, ...own]; };
+    const take = () => { for (const x of [mx, e.l, e.r]) if (x) usedE.add(x[0]); usedV.add(v); n++; };
+    if (!e.l || !e.r) {   // one line of the map only: the strip's other edge is a new line, from the meeting point to where the strip closes
+      if (!shut || left <= SKIP + 1) continue;
+      const T = mid(i1), rest = line.slice(i1 + 1).filter(q => Math.hypot(q[0] - T[0], q[1] - T[1]) > 0.3); if (rest.length < 2) continue;
+      const x = e.r || e.l, V = vertices[v], vT = vertices.length, g = edges[x[0]], key = e.r ? 'a' : 'b';
+      // the map's line passes the meeting point: of its own dots, those behind the point (not beside the stretch read) are kept,
+      // and of the strip's edge, what was read with the color beyond it in view
+      const j8 = Math.min(line.length - 1, 8), tl = Math.hypot(line[j8][0] - V[0], line[j8][1] - V[1]) || 1, t = [(line[j8][0] - V[0]) / tl, (line[j8][1] - V[1]) / tl];
+      let own = (e.r ? sd.r : sd.l).own; for (let i = own.length - 1; i >= 0; i--) if ((own[i][0] - V[0]) * t[0] + (own[i][1] - V[1]) * t[1] > -0.5) { own = own.slice(i + 1); break; }
+      const seen = []; for (let i = i1; i >= i0; i--) if (Math.hypot(E[i][key][0] - line[i][0], E[i][key][1] - line[i][1]) < HALF - 0.5) seen.push(E[i][key]);
+      if (own.length < 2 || seen.length < 2) continue;
+      const P = [V, ...E.slice(i0, i1 + 1).map(q => q[e.r ? 'b' : 'a']).filter(q => Math.hypot(q[0] - V[0], q[1] - V[1]) > 0.3 && Math.hypot(q[0] - T[0], q[1] - T[1]) > 0.3), T];
+      setFrom(x, lay(T, seen, own)); setFrom(mx, [T, ...rest]);
+      vertices.push(T); members.push([T]); if (x[1]) g.a = vT; else g.b = vT; if (mx[1]) m.a = vT; else m.b = vT;
+      const L = mx[1] ? m.left : m.right, R = mx[1] ? m.right : m.left, kn = edges.length;
+      edges.push({ id: nextId++, a: v, b: vT, pts: flat(P), left: e.r ? L : e.w, right: e.r ? e.w : R, len: elen(P) });
+      endsAt[v] = [...endsAt[v].filter(y => y[0] !== k && y !== x), [kn, true]]; endsAt.push([mx, x, [kn, false]]); take(); continue;
+    }
+    if (shut && left > SKIP + 1) {   // the strip closes on the way: the meeting point belongs there
+      const T = mid(i1), rest = line.slice(i1 + 1).filter(q => Math.hypot(q[0] - T[0], q[1] - T[1]) > 0.3); if (rest.length < 2) continue;
+      setFrom(e.l, lay(T, edge('b'), sd.l.own)); setFrom(e.r, lay(T, edge('a'), sd.r.own)); setFrom(mx, [T, ...rest]);
+      vertices[v] = T; members[v] = [T]; take(); continue;
+    }
+    // open as far as it can be read: it closes where its two edges meet when carried on. When that is at the far
+    // meeting point, both edges run on to it and the line goes. The point itself is put where they meet when the
+    // strip's color is on its far side too: then the two edges touch there, and that is all that places it. When
+    // something else lies there (the strip runs on under it), the point stays where that puts it.
+    if (V2 === v || deadV.has(V2)) continue;
+    const was = vertices[V2], C = shut ? mid(i1) : closes(E, i1, line); if (!C || (left > SKIP + 1 && Math.hypot(C[0] - was[0], C[1] - was[1]) > CLOSE_NEAR)) continue;
+    const L = mx[1] ? m.left : m.right, R = mx[1] ? m.right : m.left, o2 = endsAt[V2].filter(x => x[0] !== k), t2 = o2.length === 2 && pick(o2, L, R);
+    let T = was;
+    if (t2 && regs[t2.w].color === regs[e.w].color) {   // the two lines beyond pass through the point too: each as the straight line through its dots clear of the point
+      const beyond = o2.map(y => { const P = []; let d = 0, q = null; for (const p of ptsFrom(y)) { if (Math.hypot(p[0] - was[0], p[1] - was[1]) <= CLOSE_NEAR) continue; if (q) d += Math.hypot(p[0] - q[0], p[1] - q[1]); if (d > CLOSE_FIT) break; P.push(p); q = p; } return P.length >= 8 ? lineOf(P) : null; }).filter(Boolean);
+      const B = closes(E, i1, line, beyond); T = B && Math.hypot(B[0] - was[0], B[1] - was[1]) <= CLOSE_NEAR ? B : C;
+    }
+    const far = Math.hypot(T[0] - was[0], T[1] - was[1]);
+    const blend = x => ptsFrom(x).length - (x === e.l ? sd.l : sd.r).own.length, bl = blend(e.l), br = blend(e.r), own = (x, b) => ptsFrom(x).slice(b);   // its clean dots, as the line is after its far end is moved
+    // the other lines at that meeting point end where it has gone to (one of them may be the far end of an edge of the strip)
+    for (const y of endsAt[V2]) { if (y[0] === k) continue; usedE.add(y[0]); if (far < 1e-9) continue; const q = ptsFrom(y).filter(p => Math.hypot(p[0] - was[0], p[1] - was[1]) > far + 0.3 && Math.hypot(p[0] - T[0], p[1] - T[1]) > 0.3); if (q.length) setFrom(y, [T, ...q]); }
+    setFrom(e.l, lay(T, edge('b'), own(e.l, bl))); setFrom(e.r, lay(T, edge('a'), own(e.r, br)));
+    for (const x of [e.l, e.r]) { const g = edges[x[0]]; if (x[1]) g.a = V2; else g.b = V2; }
+    vertices[V2] = T; members[V2] = [...members[V2], T];
+    endsAt[V2] = [...endsAt[V2].filter(x => x[0] !== k), e.l, e.r]; endsAt[v] = []; deadV.add(v); dead.add(k); usedV.add(V2); take();
+  }
   const out = new Map(); if (!n) return out;
   // drop the replaced lines and the meeting points that went
   const vmap = new Map(); let nv = 0;
@@ -178,6 +280,31 @@ export function resolveShallow(edges, vertices, members, regs, cols, img) {
 // Where two curves cross. a1, a2: curve A's dots either side of the crossing, each list going away from it; b1,
 // b2: curve B's. Each curve is one fit through both of its sides (spanFit), and they are crossed within NEAR_PX of
 // the gap between their dots. Returns { A, B (the fits), ua, ub (their parameters at the crossing), p } or null.
+// The straight line through a run of dots: a point on it and its direction.
+function lineOf(P) {
+  let mx = 0, my = 0; for (const p of P) { mx += p[0]; my += p[1]; } mx /= P.length; my /= P.length;
+  let sxx = 0, sxy = 0, syy = 0; for (const p of P) { const x = p[0] - mx, y = p[1] - my; sxx += x * x; sxy += x * y; syy += y * y; }
+  const th = Math.atan2(2 * sxy, sxx - syy) / 2; return { c: [mx, my], d: [Math.cos(th), Math.sin(th)] };
+}
+// The point nearest to all of some lines (least squares): where two meet, or the best meeting point of more.
+function meet(lines) {
+  let a = 0, b = 0, c = 0, u = 0, v = 0;
+  for (const { c: [x, y], d } of lines) { const nx = -d[1], ny = d[0], k = nx * x + ny * y; a += nx * nx; b += nx * ny; c += ny * ny; u += nx * k; v += ny * k; }
+  const den = a * c - b * b; return Math.abs(den) < 1e-6 ? null : [(u * c - v * b) / den, (a * v - b * u) / den];
+}
+// Where a strip that is still open where its reading ends closes: its two edges, each taken as the straight line
+// through its last CLOSE_FIT px, carried on to where they meet; with more lines given (others known to pass through
+// the same point), the point nearest to them all. Null when that is not within CLOSE_MAX px ahead.
+export const CLOSE_FIT = 12, CLOSE_MAX = 10;
+function closes(E, i1, line, more = []) {
+  let i0 = i1, d = 0; while (i0 > 0 && d < CLOSE_FIT) { d += Math.hypot(line[i0][0] - line[i0 - 1][0], line[i0][1] - line[i0 - 1][1]); i0--; }
+  if (i1 - i0 < 4) return null;
+  const run = key => { const P = []; for (let i = i0; i <= i1; i++) P.push(E[i][key]); return lineOf(P); };
+  const T = meet([run('a'), run('b'), ...more]); if (!T) return null;
+  const end = [(E[i1].a[0] + E[i1].b[0]) / 2, (E[i1].a[1] + E[i1].b[1]) / 2], from = [(E[i0].a[0] + E[i0].b[0]) / 2, (E[i0].a[1] + E[i0].b[1]) / 2];
+  const ahead = (T[0] - end[0]) * (end[0] - from[0]) + (T[1] - end[1]) * (end[1] - from[1]);
+  return ahead >= 0 && Math.hypot(T[0] - end[0], T[1] - end[1]) <= CLOSE_MAX ? T : null;
+}
 function cross(a1, a2, b1, b2) {
   const A = spanFit(chain(a1), 0, chain(a2), 0), B = spanFit(chain(b1), 0, chain(b2), 0); if (!A || !B) return null;
   const pts = C => { const lo = C.u1 - NEAR_PX, hi = C.u2 + NEAR_PX, N = Math.max(8, Math.ceil((hi - lo) / 0.1)), o = []; for (let i = 0; i <= N; i++) { const u = lo + (hi - lo) * i / N; o.push([u, C.at(u)]); } return o; };

@@ -188,13 +188,14 @@ export function spanFit(S1, skip1, S2, skip2) {
   return null;
 }
 
-// How a side is read: past the blend, out to the first of REACHES over which a straight line, or failing that a
-// quadratic, keeps within FIT_PX of every sample (a corner further out would tilt the fit). Returns { U, q } (the
+// How a side is read: past the blend (SKIP px, or S.skip where the side's clean start was found further out: see
+// cleanFrom), out to the first of REACHES over which a straight line, or failing that a quadratic, keeps within
+// FIT_PX of every sample (a corner further out would tilt the fit). Returns { U, q } (the
 // samples and the fit, x(s), y(s) = c0 + c1 s + c2 s^2) or null if too little of the side is past the blend.
 function readOf(S) {
-  let last = null;
+  let last = null; const skip = S.skip ?? SKIP;
   for (const r of REACHES) {
-    const U = S.filter(([s]) => s >= SKIP && s <= r); if (U.length < 4 || U[U.length - 1][0] - U[0][0] < MIN_SPAN) break;
+    const U = S.filter(([s]) => s >= skip && s <= skip - SKIP + r); if (U.length < 4 || U[U.length - 1][0] - U[0][0] < MIN_SPAN) break;
     for (const deg of [1, 2]) {
       const q = quad(U, deg); if (!q) continue; last = { U, q };
       if (U.every(([s, x, y]) => Math.hypot(q.cx[0] + s * (q.cx[1] + s * q.cx[2]) - x, q.cy[0] + s * (q.cy[1] + s * q.cy[2]) - y) <= FIT_PX)) return last;
@@ -290,8 +291,8 @@ export function crossingAt(c1, c2, ends1, ends2) {
 }
 
 // Where a meeting point at c belongs, given the curves through it (from `across`, s = 0 near c): where the first
-// two cross, or with one, its nearest point to c. Returns c itself if that is more than MOVE_PX away.
-export function placeAt(c, curves) {
+// two cross, or with one, its nearest point to c. Returns c itself if that is more than max (MOVE_PX) away.
+export function placeAt(c, curves, max = MOVE_PX) {
   let p = null;
   if (curves.length >= 2) {
     // Newton on f(s, u) = A(s) - B(u) from (0, 0)
@@ -313,7 +314,7 @@ export function placeAt(c, curves) {
     }
     p = A(s);
   }
-  if (!p || !Number.isFinite(p[0]) || Math.hypot(p[0] - c[0], p[1] - c[1]) > MOVE_PX) return c;
+  if (!p || !Number.isFinite(p[0]) || Math.hypot(p[0] - c[0], p[1] - c[1]) > max) return c;
   return p;
 }
 

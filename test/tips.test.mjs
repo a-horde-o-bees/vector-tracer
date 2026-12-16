@@ -16,6 +16,8 @@ test('compass: the tips of the star and of the needle are corners at their point
   for (const p of [[200, 100], [300, 200], [200, 300], [100, 200], [270.71, 129.29], [129.29, 270.71]]) assert.ok(nearest(C, p) <= 0.3, `no corner within 0.3 px of ${p}: ${nearest(C, p).toFixed(2)}`);
   // the red half of the needle: its tip at 9.879 9.886
   assert.ok(nearest(C, [118.79, 118.86]) <= 0.4, `the needle's tip is ${nearest(C, [118.79, 118.86]).toFixed(2)} px off`);
+  // the dark half: its tip at 26.12 26.129, where the traced line leaves the tip's edges before the stretch they are read from
+  assert.ok(nearest(C, [281.2, 281.29]) <= 0.4, `the needle's dark tip is ${nearest(C, [281.2, 281.29]).toFixed(2)} px off`);
 });
 
 test('key: the right angles of its bit are corners, though the next one is only a few px along', async () => {

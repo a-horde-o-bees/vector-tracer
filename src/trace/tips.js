@@ -19,15 +19,18 @@ export const TURN_SPAN = 3;       // a line's turn at a dot is measured between 
 export const TURN_MIN = 30;       // dots where it turns by at least this (degrees) are looked at
 export const CORNER_MIN = 30;     // ... and are corners when the edges carried on meet at this or more
 export const WEDGE_PX = 2, WEDGE_MAX = 10;   // an edge's dots are clean from where the other edge is this far off (that far out at most)
+export const CAP_PX = 5;          // two bends no further apart than this (px along the line) may be the ends of one tip's flat cap
 export const ROUND_PX = 2;        // a corner whose dots pass no further inside it than a rounding of this radius would is drawn sharp
 export const TIP_DEG = 60;        // a corner sharper than this is a tip, read from the pixels (tipRead):
 export const TIP_ROUND = 1.2;     // ... drawn to its point when it is short of no more than a rounding of this radius (px) would cut off
 export const TIP_W = 3, TIP_RUN = 4, TIP_FIT = 0.12;   // the fall is read where the tip is 1 to TIP_W px wide: TIP_RUN stations at least, all within TIP_FIT px of a straight fall
+export const TIP_TAIL = 0.05, TIP_BLUR = 1;   // a cusp's point: TIP_BLUR px short of where all but TIP_TAIL of its last color has been met
+export const TIP_FAR = 16;         // a tip whose edges do not meet where they are carried on is looked for this far (px) past its base
 export const TIP_HALF = 3.5, TIP_BACK = 6, TIP_PAST = 3;   // px read across the axis either way, back from the tip's base and past its point
 export const TIP_COLOR = 40, TIP_OFF = 12;   // the two colors are found within TIP_COLOR of a region's; no pixel of the tip is further than TIP_OFF from a mix of them
-export const TIP_JOIN = 0.75;     // the edges as read start within this (px) of the traced line, or the tip is left as traced
+export const TIP_JOIN = 0.75, TIP_EXT = 2;   // the edges as read (carried back TIP_EXT px if need be) start within TIP_JOIN px of the traced line, or the tip is left as traced
 const STEP_S = 0.5, SUB = 4;
-export const LEAVE = [12, 6], LEAVE_SKIP = 1, LEAVE_RMS = 0.08, LEAVE_MAX = 0.2, LEAVE_PIN = 1.15;   // the way an edge leaves a corner: read over the longest of these (px) it keeps to a curve through the corner
+export const LEAVE = [48, 24, 12, 6], LEAVE_SKIP = 1, LEAVE_RMS = 0.08, LEAVE_MAX = 0.2, LEAVE_PIN = 1.15, LEAVE_DOTS = [0.13, 0.3];   // the way an edge leaves a corner: read over the longest of these (px) it keeps to a curve through the corner
 const FAR_PX = 0.5;                // a side that ends at the next bend is read to this much short of where any other line's far end is left out
 const LONG = 60, DEG = Math.PI / 180, STEP = 0.1;
 
@@ -67,7 +70,7 @@ export function sharpenCorners(edges, vertices, members, colors, img) {
 // Returns { apex: [x, y], half (half the tip's angle, radians), missing (px^2), left, right: [[x, y], ...] (its two
 // edges as read, from TIP_W px wide to 1 px wide; left is to the left looking along a), dl, dr (unit: the way each
 // edge leaves the point) }, or null where it cannot be read: other colors in the way, or no straight fall.
-export function tipRead(O, a, len, cA, cB, img) {
+export function tipRead(O, a, len, cA, cB, img, base = null) {
   const { rgba, w: IW, h: IH, x0, y0 } = img, nx = a[1], ny = -a[0], memo = new Map();
   const pix = (x, y) => { if (x < 0 || y < 0 || x >= IW || y >= IH) return null; const q = 4 * (y * IW + x), al = rgba[q + 3]; return [rgba[q] * al / 255, rgba[q + 1] * al / 255, rgba[q + 2] * al / 255, al]; };
   const far = (c, e) => Math.hypot(c[0] - e[0], c[1] - e[1], c[2] - e[2], c[3] - e[3]);
@@ -75,7 +78,9 @@ export function tipRead(O, a, len, cA, cB, img) {
   // it): the tip's from inside it, the other from past its point, each the nearest of the pixels around to one of
   // the two region colors
   const local = (x, y) => { let best = null; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = pix(Math.floor(x + x0) + i, Math.floor(y + y0) + j); if (!c) continue; for (const [k, e] of [[0, cA], [1, cB]]) { const g = far(c, e); if (!best || g < best.g) best = { g, k, c }; } } return best; };
-  const cIn = local(O[0], O[1]), cOut = local(O[0] + a[0] * len, O[1] + a[1] * len);
+  const cIn = local(O[0], O[1]); let cOut = local(O[0] + a[0] * len, O[1] + a[1] * len);
+  // (or, where what lies that far on is neither color, from beside the tip's base)
+  if (base && cIn && (!cOut || cOut.k === cIn.k || cOut.g > TIP_COLOR)) for (const sg of [-1, 1]) { const c = local(base[0] + nx * sg * TIP_HALF, base[1] + ny * sg * TIP_HALF); if (c && c.k !== cIn.k && (!cOut || cOut.k === cIn.k || c.g < cOut.g)) cOut = c; }
   if (!cIn || !cOut || cIn.k === cOut.k || cIn.g > TIP_COLOR || cOut.g > TIP_COLOR) return null;
   const d = [0, 1, 2, 3].map(i => cIn.c[i] - cOut.c[i]), dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] + d[3] * d[3]; if (dd < 1) return null;
   const frac = (px, py) => {   // how much of the tip's color the pixel holds, and how far it is from any mix of the two
@@ -104,11 +109,17 @@ export function tipRead(O, a, len, cA, cB, img) {
   const sFall = -W.p / W.q, s1 = S[i1].s - STEP_S / 2; if (sFall < s1 || sFall > len) return null;
   let seen = 0; for (let i = i1; i < S.length; i++) seen += S[i].w * STEP_S;
   const wAt = s => W.p + W.q * s, missing = (sFall - s1) * wAt(s1) / 2 - seen;
-  const C = line('c'), s0 = sFall, c0 = C.p + C.q * s0;
+  // edges that curve toward each other close later than their straight fall says (a cusp): the point is no nearer
+  // than TIP_BLUR short of where all but TIP_TAIL of the color past the 1 px station has been met (the blur carries
+  // a straight tip's color that far past its point, so there this changes nothing)
+  let sTail = s1, acc = 0; for (let i = i1; i < S.length && acc < (1 - TIP_TAIL) * seen; i++) { acc += S[i].w * STEP_S; sTail = S[i].s + STEP_S / 2; }
+  const C = line('c'), s0 = Math.max(sFall, sTail - TIP_BLUR), c0 = C.p + C.q * s0; if (s0 > len) return null;
   const pt = (s, t) => [O[0] + a[0] * s + nx * t, O[1] + a[1] * s + ny * t], left = [], right = [], apex = pt(s0, c0);
   for (let i = i0; i < i1; i++) { left.push(pt(S[i].s, S[i].c + S[i].w / 2)); right.push(pt(S[i].s, S[i].c - S[i].w / 2)); }
   const dir = k => { const x = -(a[0] + nx * k), y = -(a[1] + ny * k), l = Math.hypot(x, y); return [x / l, y / l]; };
-  return { apex, half: Math.atan(-W.q / 2), missing, left, right, dl: dir(C.q + W.q / 2), dr: dir(C.q - W.q / 2) };
+  // the same two edges carried back along their straight fall, for a traced line that leaves them earlier
+  const back = k => { const o = []; for (let j = Math.round(TIP_EXT / STEP_S); j >= 1; j--) { const s = S[i0].s - j * STEP_S; if (s >= 0) o.push(pt(s, C.p + C.q * s + k * wAt(s) / 2)); } return o; };
+  return { apex, half: Math.atan(-W.q / 2), missing, left, right, backL: back(1), backR: back(-1), dl: dir(C.q + W.q / 2), dr: dir(C.q - W.q / 2) };
 }
 
 // The way an edge leaves a corner at X: pts are its points going away from the corner. A quadratic is fitted to
@@ -117,9 +128,9 @@ export function tipRead(O, a, len, cA, cB, img) {
 // through the corner itself where that costs it nothing (within LEAVE_PIN of the free one's rms): the corner then
 // steadies the direction. Where it does cost, the corner is a little off the edge's own curve, and holding the
 // curve to it would tilt it.
-export function leaveDir(X, pts) {
+export function leaveDir(X, pts, skip = LEAVE_SKIP, rms = LEAVE_RMS, max = LEAVE_MAX) {
   const U = []; let u = 0, prev = X;
-  for (const q of pts) { u += Math.hypot(q[0] - prev[0], q[1] - prev[1]); prev = q; if (u > LEAVE[0]) break; if (u >= LEAVE_SKIP) U.push([u, q[0] - X[0], q[1] - X[1]]); }
+  for (const q of pts) { u += Math.hypot(q[0] - prev[0], q[1] - prev[1]); prev = q; if (u > LEAVE[0]) break; if (u >= skip) U.push([u, q[0] - X[0], q[1] - X[1]]); }
   const solve3 = (A, r) => { const M = A.map((row, i) => [...row, r[i]]);
     for (let c = 0; c < 3; c++) { let p = c; for (let i = c + 1; i < 3; i++) if (Math.abs(M[i][c]) > Math.abs(M[p][c])) p = i; [M[c], M[p]] = [M[p], M[c]]; if (Math.abs(M[c][c]) < 1e-12) return null;
       for (let i = 0; i < 3; i++) if (i !== c) { const f = M[i][c] / M[c][c]; for (let k = c; k < 4; k++) M[i][k] -= f * M[c][k]; } }
@@ -130,11 +141,11 @@ export function leaveDir(X, pts) {
     for (const [t, x, y] of V) { const t2 = t * t; s0++; s1 += t; s2 += t2; s3 += t2 * t; s4 += t2 * t2; x0 += x; x1 += t * x; x2 += t2 * x; y0 += y; y1 += t * y; y2 += t2 * y; }
     const err = (ax, bx, cx, ay, by, cy) => { let sum = 0, worst = 0; for (const [t, x, y] of V) { const g = Math.hypot(x - ax - bx * t - cx * t * t, y - ay - by * t - cy * t * t); sum += g * g; if (g > worst) worst = g; } return [Math.sqrt(sum / V.length), worst]; };
     const A = [[s0, s1, s2], [s1, s2, s3], [s2, s3, s4]], fx = solve3(A, [x0, x1, x2]), fy = solve3(A, [y0, y1, y2]); if (!fx || !fy) continue;
-    const free = err(fx[0], fx[1], fx[2], fy[0], fy[1], fy[2]); if (free[0] > LEAVE_RMS || free[1] > LEAVE_MAX) continue;
+    const free = err(fx[0], fx[1], fx[2], fy[0], fy[1], fy[2]); if (free[0] > rms || free[1] > max) continue;
     let bx = fx[1], by = fy[1];
     const det = s2 * s4 - s3 * s3;
     if (Math.abs(det) > 1e-9) { const px = (x1 * s4 - x2 * s3) / det, qx = (x2 * s2 - x1 * s3) / det, py = (y1 * s4 - y2 * s3) / det, qy = (y2 * s2 - y1 * s3) / det, pin = err(0, px, qx, 0, py, qy);
-      if (pin[0] <= free[0] * LEAVE_PIN + 0.005 && pin[1] <= LEAVE_MAX) { bx = px; by = py; } }
+      if (pin[0] <= free[0] * LEAVE_PIN + 0.005 && pin[1] <= max) { bx = px; by = py; } }
     const l = Math.hypot(bx, by); if (l > 1e-9) return [bx / l, by / l];
   }
   return null;
@@ -156,61 +167,79 @@ function sharpen(e, colors, img) {
     if (top) cand.push(i); }
   if (!cand.length) return null;
   const gone = new Uint8Array(m), put = new Map(), isCand = new Uint8Array(m); let made = 0; for (const i of cand) isCand[i] = 1;
-  for (const i of cand) {
+  // One bend, from dot i (where its first edge arrives) to dot i2 (where its second leaves): the same dot, or the
+  // two ends of a flat cap the map put across a thin tip. Returns whether a corner was made of it.
+  const bend = (i, i2) => {
     // each edge as points leaving the bend, as far as LONG px (half way round a loop at most) or the next bend
-    const walk = d => { const o = [P[i]]; let s = 0; for (let j = i; s < LONG && o.length < (ring ? m / 2 : m); j += d) { if (!ring && (j + d < 0 || j + d >= m)) break; s += dist(at(j), at(j + d)); o.push(at(j + d)); if (isCand[(((j + d) % m) + m) % m]) { o.cut = true; break; } }
+    const walk = d => { const st = d < 0 ? i : i2, o = [at(st)]; let s = 0; for (let j = st; s < LONG && o.length < (ring ? m / 2 : m); j += d) { if (!ring && (j + d < 0 || j + d >= m)) break; s += dist(at(j), at(j + d)); o.push(at(j + d)); if (isCand[(((j + d) % m) + m) % m]) { o.cut = true; break; } }
       if (o.cut) for (let g = 0; g < FAR_PX && o.length > 2; ) { g += dist(o[o.length - 1], o[o.length - 2]); o.pop(); }
       return o; };
-    const back = walk(-1), fwd = walk(1); if (back.length < 6 || fwd.length < 6) continue;
-    const S1 = outward(P[i], back, [], LONG), S2 = outward(P[i], fwd, [], LONG);
+    const back = walk(-1), fwd = walk(1); if (back.length < 6 || fwd.length < 6) return false;
+    const S1 = outward(at(i), back, [], LONG), S2 = outward(at(i2), fwd, [], LONG);
     const wide = (s, o) => { for (const [u, x, y] of s) { if (u > WEDGE_MAX) break; let d = Infinity; for (const q of o) { const g = Math.hypot(q[1] - x, q[2] - y); if (g < d) d = g; } if (d >= WEDGE_PX) return u; } return WEDGE_MAX; };
-    const k1 = Math.max(cleanFrom(S1), wide(S1, S2)), k2 = Math.max(cleanFrom(S2), wide(S2, S1)), f1 = nearFit(S1, k1, !!back.cut), f2 = nearFit(S2, k2, !!fwd.cut); if (!f1 || !f2) continue;
+    const k1 = Math.max(cleanFrom(S1), wide(S1, S2)), k2 = Math.max(cleanFrom(S2), wide(S2, S1)), f1 = nearFit(S1, k1, !!back.cut), f2 = nearFit(S2, k2, !!fwd.cut); if (!f1 || !f2) return false;
+    const angle = (p, q) => Math.acos(Math.max(-1, Math.min(1, (p[0] * q[0] + p[1] * q[1]) / ((Math.hypot(p[0], p[1]) || 1) * (Math.hypot(q[0], q[1]) || 1))))) / DEG;
     // each edge carried on past where its clean dots start (u falls toward the bend)
-    const ext = (f, k) => { const o = [], E = k + WEDGE_MAX + 2; for (let t = 0; t <= E + 1e-9; t += STEP) o.push([f.u - t, f.at(f.u - t)]); return o; };
+    const ext = (f, k) => { const o = [], E = k + WEDGE_MAX + 6; for (let t = 0; t <= E + 1e-9; t += STEP) o.push([f.u - t, f.at(f.u - t)]); return o; };
     const q1 = ext(f1, k1), q2 = ext(f2, k2); let X = null;
     for (let a = 1; a < q1.length && !X; a++) { const [ax, ay] = q1[a - 1][1], rx = q1[a][1][0] - ax, ry = q1[a][1][1] - ay;
       for (let b = 1; b < q2.length; b++) { const [cx, cy] = q2[b - 1][1], sx = q2[b][1][0] - cx, sy = q2[b][1][1] - cy, den = rx * sy - ry * sx; if (Math.abs(den) < 1e-14) continue;
         const t = ((cx - ax) * sy - (cy - ay) * sx) / den, w = ((cx - ax) * ry - (cy - ay) * rx) / den; if (t < 0 || t >= 1 || w < 0 || w >= 1) continue;
         X = { p: [ax + t * rx, ay + t * ry], u1: q1[a - 1][0] - t * STEP, u2: q2[b - 1][0] - w * STEP }; break; } }
-    if (!X) continue;
+    // edges that close without meeting where they are carried on (curved ones, toward a cusp) are still a tip: it is
+    // looked for along the line between them
+    if (!X && angle(f1.T, f2.T) >= TIP_DEG) return false;
     // the corner's angle: between the two edges as they leave it
-    const d1 = f1.d(X.u1), d2 = f2.d(X.u2), ang = Math.acos(Math.max(-1, Math.min(1, (d1[0] * d2[0] + d1[1] * d2[1]) / ((Math.hypot(d1[0], d1[1]) || 1) * (Math.hypot(d2[0], d2[1]) || 1))))) / DEG;
-    if (180 - ang < CORNER_MIN || ang < 2) continue;
+    const d1 = X ? f1.d(X.u1) : [-f1.T[0], -f1.T[1]], d2 = X ? f2.d(X.u2) : [-f2.T[0], -f2.T[1]], ang = angle(d1, d2);
+    if (X && (180 - ang < CORNER_MIN || ang < 2)) return false;
     // drawn sharp, or rounded: how close the traced dots come to it
-    const span = (d, k) => { let s = 0, j = i; for (; ; j += d) { if (!ring && (j + d < 0 || j + d >= m)) return null; s += dist(at(j), at(j + d)); if (s > k + 0.1) return j + d; if (Math.abs(j - i) > m / 2) return null; } };
-    const jb = span(-1, k1), jf = span(1, k2); if (jb === null || jf === null) continue;
-    let near = Infinity; for (let j = jb; j <= jf; j++) { const d = dist(at(j), X.p); if (d < near) near = d; }
+    const span = (d, k) => { const st = d < 0 ? i : i2; let s = 0, j = st; for (; ; j += d) { if (!ring && (j + d < 0 || j + d >= m)) return null; s += dist(at(j), at(j + d)); if (s > k + 0.1) return j + d; if (Math.abs(j - i) > m / 2) return null; } };
+    const jb = span(-1, k1), jf = span(1, k2); if (jb === null || jf === null) return false;
+    let near = Infinity; if (X) for (let j = jb; j <= jf; j++) { const d = dist(at(j), X.p); if (d < near) near = d; }
     // a rounding of radius r passes r (1 / sin(half the angle) - 1) inside where its edges meet: the dots of a corner
     // drawn sharp come as near as a rounding of ROUND_PX would, or nearer
     const half = ang / 2 * DEG, un = v => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
     let hard = near <= ROUND_PX * (1 / Math.sin(half) - 1), mid = null, x = -1, from = jb, to = jf, dirs = [un(d1), un(d2)];
-    if (ang < TIP_DEG) {   // a tip: read from the pixels
-      const A = f1.at(f1.u), B = f2.at(f2.u), bm = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], ax = X.p[0] - bm[0], ay = X.p[1] - bm[1], al = Math.hypot(ax, ay) || 1, a = [ax / al, ay / al];
-      const T = tipRead([bm[0] - a[0] * TIP_BACK, bm[1] - a[1] * TIP_BACK], a, al + TIP_BACK + TIP_PAST, colors(e.left), colors(e.right), img);
-      if (!T || T.missing > TIP_ROUND * TIP_ROUND * (1 / Math.tan(T.half) - (Math.PI / 2 - T.half))) continue;
+    const tip = ang < TIP_DEG || !X;
+    if (tip) {   // a tip: read from the pixels
+      const A = f1.at(f1.u), B = f2.at(f2.u), bm = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], ax = X ? X.p[0] - bm[0] : f1.T[0] + f2.T[0], ay = X ? X.p[1] - bm[1] : f1.T[1] + f2.T[1], al0 = Math.hypot(ax, ay) || 1, a = [ax / al0, ay / al0], al = X ? al0 : TIP_FAR;
+      const T = tipRead([bm[0] - a[0] * TIP_BACK, bm[1] - a[1] * TIP_BACK], a, al + TIP_BACK + TIP_PAST, colors(e.left), colors(e.right), img, bm);
+      if (!T || T.missing > TIP_ROUND * TIP_ROUND * (1 / Math.tan(T.half) - (Math.PI / 2 - T.half))) return false;
       // its two edges as read, joined to the traced line where they start: which is which by the side the line comes in on
-      const nearest = (q, d) => { let best = null, s = 0; for (let j = i; s < LONG; j += d) { if (!ring && (j < 0 || j >= m)) break; const g = dist(at(j), q); if (!best || g < best.g) best = { g, j }; if (!ring && (j + d < 0 || j + d >= m)) break; s += dist(at(j), at(j + d)); if (Math.abs(j - i) > m / 2) break; } return best; };
-      const bl = nearest(T.left[0], -1), br = nearest(T.right[0], -1), sw = br.g < bl.g, first = sw ? T.right : T.left, last = sw ? T.left : T.right, nb = sw ? br : bl, nf = nearest(last[0], 1);
-      if (nb.g > TIP_JOIN || nf.g > TIP_JOIN || nb.j >= i || nf.j <= i) continue;
+      const nearest = (q, d) => { let best = null, s = 0; for (let j = d < 0 ? i : i2; s < LONG; j += d) { if (!ring && (j < 0 || j >= m)) break; const g = dist(at(j), q); if (!best || g < best.g) best = { g, j }; if (!ring && (j + d < 0 || j + d >= m)) break; s += dist(at(j), at(j + d)); if (Math.abs(j - i) > m / 2) break; } return best; };
+      const join = (L, R) => { const bl = nearest(L[0], -1), br = nearest(R[0], -1), sw = br.g < bl.g, first = sw ? R : L, last = sw ? L : R, nb = sw ? br : bl, nf = nearest(last[0], 1);
+        return { sw, first, last, nb, nf, ok: nb.g <= TIP_JOIN && nf.g <= TIP_JOIN && nb.j <= i && nf.j >= i2 && nb.j !== nf.j }; };
+      let J = join(T.left, T.right); if (!J.ok) J = join([...T.backL, ...T.left], [...T.backR, ...T.right]);   // the traced line may leave the tip's edges before where they were read from
+      if (!J.ok) return false;
+      const { sw, first, last, nb, nf } = J;
       hard = true; from = nb.j; to = nf.j; mid = [...first, T.apex, ...last.slice().reverse()]; x = first.length; dirs = sw ? [T.dr, T.dl] : [T.dl, T.dr];
     }
-    if (!hard) continue;
+    if (!hard) return false;
     let clash = false; for (let j = from + 1; j < to; j++) if (gone[((j % m) + m) % m]) clash = true;
-    if (clash) continue;
+    if (clash) return false;
     if (!mid) {   // the dots between the two clean starts: replaced by the first edge up to the corner, then the second from it
       mid = []; for (let u = f1.u - 0.25; u > X.u1 + 0.1; u -= 0.25) mid.push(f1.at(u)); x = mid.length; mid.push(X.p);
       const tail = []; for (let u = f2.u - 0.25; u > X.u2 + 0.1; u -= 0.25) tail.push(f2.at(u)); mid.push(...tail.reverse());
     }
     for (let j = from + 1; j < to; j++) gone[((j % m) + m) % m] = 1;
-    put.set(((from % m) + m) % m, { mid, x, dirs }); made++;
-  }
+    // a tip's edges as read reach this far from its point either way: past it the traced dots carry on
+    const reach = (a, b, d) => { let g = 0; for (let j = a; j !== b; j += d) g += dist(mid[j], mid[j + d]); return g; };
+    put.set(((from % m) + m) % m, { mid, x, dirs, past: tip ? [reach(x, 0, -1), reach(x, mid.length - 1, 1)] : null }); made++; return true;
+  };
+  // two bends within CAP_PX of each other may be one tip, capped: tried as one first, each on its own if that is no corner
+  const done = new Set();
+  if (cand.length > 1) cand.forEach((i, c) => { const last = c === cand.length - 1; if (last && (!ring || cand.length < 3)) return; const i2 = last ? cand[0] + m : cand[c + 1]; if (done.has(i)) return;
+    let g = 0; for (let j = i; j < i2 && g <= CAP_PX; j++) g += dist(at(j), at(j + 1)); if (g <= CAP_PX && bend(i, i2)) { done.add(i); done.add(((i2 % m) + m) % m); } });
+  for (const i of cand) if (!done.has(i)) bend(i, i);
   if (!made) return null;
   const out = [], corner = [];
-  for (let i = 0; i < m; i++) { if (!gone[i]) out.push(P[i]); const g = put.get(i); if (g) { corner.push([out.length + g.x, g.dirs]); out.push(...g.mid); } }
+  for (let i = 0; i < m; i++) { if (!gone[i]) out.push(P[i]); const g = put.get(i); if (g) { corner.push([out.length + g.x, g.dirs, g.past]); out.push(...g.mid); } }
   corner.sort((a, b) => a[0] - b[0]);
   // the way each edge leaves its corner, read again over more of it now that the corner is known; up to the next corner
   const N = out.length, isC = new Set(corner.map(c => c[0]));
   for (const c of corner) [-1, 1].forEach((d, q) => { const pts = []; for (let j = c[0] + d, g = 0; g < N; j += d, g++) { if (!ring && (j < 0 || j >= N)) break; const k = ((j % N) + N) % N; pts.push(out[k]); if (isC.has(k)) break; }
-    const v = leaveDir(out[c[0]], pts); if (v) c[1][q] = v; });
+    // (a tip's edges as read are short, and may not join the traced dots smoothly: its way is read from the dots past them
+    // first. Those lie on a quarter-pixel grid, so they keep to a curve less closely than a read edge does)
+    const v = (c[2] && leaveDir(out[c[0]], pts, c[2][q] + LEAVE_SKIP, LEAVE_DOTS[0], LEAVE_DOTS[1])) || leaveDir(out[c[0]], pts); if (v) c[1][q] = v; });
   return { pts: out, at: corner.map(c => c[0]), dirs: corner.map(c => c[1]) };
 }

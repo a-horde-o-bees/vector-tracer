@@ -6,7 +6,8 @@
 // Then it scores the app's best-fit SVG against those edges:
 //   off edge   - fitted outline further than 1 px from any visible edge of the source
 //   missed     - visible source edge further than 1 px from the fitted outlines (a corner cut off, a feature lost)
-//   kink       - a corner in the fit where the source edge is smooth and no junction is near
+//   kink       - a corner in the fit where the source edge is smooth and no junction is near (not the point of a
+//                sliver, where the fit's line turns straight back: that is two edges meeting, judged by off/missed)
 //   corner     - a corner drawn in the source (its outline turns sharply at one point, in plain sight) that the fit
 //                has no corner at
 //   junction   - a junction the fit has no corner at
@@ -30,7 +31,7 @@ import { MERGE } from '../../src/trace/regions.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DEG = Math.PI / 180;
-export const LIMITS = { off: 1, missed: 1, kink: 12, near: 2.5, through: 10, far: 120, corner: 1.5 };
+export const LIMITS = { off: 1, missed: 1, kink: 12, cusp: 170, near: 2.5, through: 10, far: 120, corner: 1.5 };
 
 // The visible edges of the source: outline samples (every 0.1 px) with the colours either side differing by at
 // least the tracer's own colour tolerance, and the junctions where they meet.
@@ -214,7 +215,7 @@ export function score(T, F, { width = Infinity, height = Infinity } = {}) {
   // Corners in the fit away from every junction.
   const kinks = [];
   for (const j of F.joints) {
-    if (j.turn <= LIMITS.kink || border(j)) continue;
+    if (j.turn <= LIMITS.kink || j.turn > LIMITS.cusp || border(j)) continue;
     if (T.junctions.some(J => Math.hypot(J.x - j.x, J.y - j.y) < J.reach)) continue;
     if (T.corners.some(c => Math.hypot(c.x - j.x, c.y - j.y) < LIMITS.corner)) continue;
     const { p } = nearTruth(j.x, j.y, 4); if (!p) continue;
@@ -235,7 +236,10 @@ export function score(T, F, { width = Infinity, height = Infinity } = {}) {
     // The fit's lines leaving the junction: read only from corners right at it, so a corner further along cannot
     // stand in for the line that bends.
     const branches = js.filter(j => Math.hypot(j.x - J.x, j.y - J.y) < LIMITS.near).flatMap(j => [j.back, j.out]);
-    for (const m of J.members.filter(m => m.through)) {
+    // A line of the source that turns at this junction (a tip touching another edge) does not run through it, though
+    // a place a step along it from the tip reads as straight.
+    const turns = new Set(J.members.filter(m => m.br.length === 2 && angle(m.br[0].u, m.br[1].u) < 180 - LIMITS.kink).map(m => m.li));
+    for (const m of J.members.filter(m => m.through && !turns.has(m.li))) {
       if (!branches.length) continue;
       const best = d => branches.reduce((b, q) => angle(q, d) < angle(b, d) ? q : b);
       const f = best(m.t), r = best([-m.t[0], -m.t[1]]);
