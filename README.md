@@ -20,9 +20,10 @@ every shape is fitted, and you can change and export the result. Nothing is uplo
   combined behind your back.
 - **Meeting points are corners.** Where three or more colors meet, lines end. A region's outline is a loop of
   lines from one meeting point to the next, and it turns a corner at each. If two of the lines at a meeting point
-  continue each other (their directions are opposite within 20 degrees), they get one shared direction there, so
-  the color they bound runs through smoothly while the colors ending there meet it at a corner. Meeting points
-  closer than about 1 px (a crossing of two lines) are one point.
+  continue each other (their directions, read a few pixels out past where the colors blend, are opposite within 20
+  degrees), they get one shared direction there, so the color they bound runs through smoothly while the colors
+  ending there meet it at a corner. Where two curves cross, the blend can split the crossing into two meeting points
+  a few pixels apart; when the lines leaving them pair up into two curves that cross, they are one point.
 - **Joining makes your own shapes.** Pick regions that touch and join them: the new shape is their outline
   together, without the lines between them. The regions stay (hidden, to start with) and can go into other shapes
   too; your shapes can overlap and you decide how they stack. What is fitted follows what is shown: a meeting

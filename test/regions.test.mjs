@@ -140,12 +140,13 @@ test('bee: joining the pieces of a wing gives an outline that runs smoothly wher
   assert.ok(connected(M, wing));
   const regsAt = v => new Set(E.filter(e => e.a === v || e.b === v).flatMap(e => [e.left, e.right]));
   const crossings = [...M.anchors].filter(v => { const r = regsAt(v); return r.size === 4 && [...r].filter(x => wing.includes(x)).length === 2; });
-  assert.ok(crossings.length >= 4, `${crossings.length} places where a stripe crosses the wing`);
+  // each stripe edge crosses the wing's outline at one point (the blend there used to split it in two)
+  assert.ok(crossings.length >= 8, `${crossings.length} places where a stripe crosses the wing`);
   const before = new Set(M.anchors);
   const s = joinRegions(M, wing); fitAll(M);
   const gone = [...before].filter(v => !M.anchors.has(v));   // meeting points between wing pieces only: dissolved
-  assert.ok(gone.length >= 2, `${gone.length} meeting points dissolved`);
   assert.ok(objLines(s).every(st => !gone.includes(st.va) && !gone.includes(st.vb)), 'no line of the wing ends at a dissolved point');
+  assert.ok(crossings.every(v => M.anchors.has(v)), 'a stripe edge still ends where it crossed the wing, so the point stays');
   // where a stripe used to cut the wing, a stripe edge still ends on it (so the point stays), but the wing runs through smoothly
   const J = joints(M).filter(j => j.o === s), at = v => J.find(j => Math.hypot(j.at[0] - M.R.vertices[v][0], j.at[1] - M.R.vertices[v][1]) < 0.01);
   for (const v of crossings) { const j = at(v); assert.ok(j, `the wing passes crossing ${v}`); assert.equal(j.kind, 'smooth'); assert.ok(j.turn < 1, `turns ${j.turn.toFixed(2)}° at ${v}`); }

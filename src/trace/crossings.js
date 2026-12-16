@@ -1,0 +1,201 @@
+// Lines that run on through a meeting point. Where two curves of a drawing cross (a wing's edge over a body's
+// outline) or one ends on another, the map has a meeting point, and each curve is cut there into lines that are
+// fitted one by one. A curve that carries on through should come out of the meeting point in one piece: the same
+// direction on both sides, and the meeting point on the curve itself.
+//
+// The pixels at a meeting point blend three or four colors, so the traced edges are bent for a pixel or two around
+// it and their directions there cannot be trusted. Each side is read further out instead: a straight line, or else a
+// quadratic, in arc length through its samples from SKIP px out to REACH (less where the line turns a corner sooner,
+// see readOf), carried back to the point. Two lines continue each other when those directions are opposite within
+// THROUGH_DEG; a corner is far outside that (47 degrees and up on the bee, against 0 to 15 for curves that carry
+// on). A fit across both sides together gives the shared direction and where the curve passes the point.
+//
+//   pairUp     - which of the lines at a meeting point continue each other
+//   crossingAt - two meeting points a short line apart that are one crossing smeared out (the blend split it):
+//                merged when the four lines leaving them pair up into two curves that cross
+//   bridge     - a curve that runs on through two meeting points a short line apart (one line leaves it at each,
+//                as where a wing's edge and a body's edge both end on an outline a pixel or two apart): the short
+//                line is too short to be read itself, so the lines either side of it are read and fitted together
+//   onThrough  - a line too short to be read (BRIDGE_LEN or less, ending on another meeting point) read on through
+//                that point along the line there that carries on in its direction
+//   placeAt    - the meeting point moved onto the curves that run through it: where two cross, where one line ends
+//                on the one curve that runs through (that line carried on to it), or else the nearest point of it
+export const SKIP = 2;            // px next to a meeting point left out: the blend bends the traced edge there
+export const REACH = 12;          // px of each line read past that
+export const REACHES = [REACH, 8, 6]; // read out to the first of these the line keeps smooth over
+export const FIT_PX = 0.3;        // ... within this of a straight line or quadratic (a pixel staircase strays about 0.2)
+export const MIN_SPAN = 3;        // a side needs this much (px) between SKIP and REACH to be read at all
+export const THROUGH_DEG = 20;    // sides whose directions are opposite within this continue each other
+export const CROSS_LEN = 4;       // a line no longer than this (px) between two meeting points may be one crossing
+export const CROSS_DEG = 20;      // two curves crossing at less than this are not taken as a crossing
+export const MOVE_PX = 2;         // a meeting point is moved onto its curves by no more than this
+export const BRIDGE_LEN = 10;     // a line no longer than this (px) is read on through, or bridged by its curve
+const DEG = Math.PI / 180;
+
+const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-12 ? [x / l, y / l] : [1, 0]; };
+
+// A line leaving a meeting point at c, as samples [s, x, y] every 0.25 px out to REACH, s measured from c.
+// pts: [[x, y], ...] starting at (or next to) the meeting point. The line's far end is a meeting point too (or the
+// line closes on itself), so the last SKIP px of it are left out as well.
+// blend: for a meeting point merged from several that lay apart, where they lay: the blend spreads around each of
+// them, so samples within SKIP of any are left out too.
+export function outward(c, pts, blend = []) {
+  let total = Math.hypot(pts[0][0] - c[0], pts[0][1] - c[1]);
+  for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  const out = [], stop = Math.min(REACH, total - SKIP); let s = Math.hypot(pts[0][0] - c[0], pts[0][1] - c[1]);
+  out.push([s, pts[0][0], pts[0][1]]);
+  for (let i = 1; i < pts.length && s <= stop; i++) {
+    const a = pts[i - 1], b = pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 0.25));
+    for (let j = 1; j <= n; j++) { const t = j / n; if (s + t * L <= stop) out.push([s + t * L, a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]); }
+    s += L;
+  }
+  return blend.length > 1 ? out.filter(([, x, y], i) => i === 0 || blend.every(b => Math.hypot(x - b[0], y - b[1]) >= SKIP)) : out;
+}
+
+// Least squares x(s), y(s) = c0 + c1 s + c2 s^2.
+// deg 1: a straight line (c2 = 0).
+function quad(S, deg = 2) {
+  const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], bx = [0, 0, 0], by = [0, 0, 0];
+  for (const [s, x, y] of S) { const f = [1, s, deg > 1 ? s * s : 0]; for (let i = 0; i < 3; i++) { bx[i] += f[i] * x; by[i] += f[i] * y; for (let j = 0; j < 3; j++) A[i][j] += f[i] * f[j]; } }
+  if (deg < 2) A[2][2] = 1;
+  const solve = b => {
+    const M = A.map((r, i) => [...r, b[i]]);
+    for (let c = 0; c < 3; c++) {
+      let p = c; for (let r = c + 1; r < 3; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      [M[c], M[p]] = [M[p], M[c]]; if (Math.abs(M[c][c]) < 1e-12) return null;
+      for (let r = 0; r < 3; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k < 4; k++) M[r][k] -= f * M[c][k]; }
+    }
+    return [M[0][3] / M[0][0], M[1][3] / M[1][1], M[2][3] / M[2][2]];
+  };
+  const cx = solve(bx), cy = solve(by);
+  return cx && cy ? { cx, cy } : null;
+}
+// How a side is read: past the blend, out to the first of REACHES over which a straight line, or failing that a
+// quadratic, keeps within FIT_PX of every sample (a corner further out would tilt the fit). Returns { U, q } (the
+// samples and the fit, x(s), y(s) = c0 + c1 s + c2 s^2) or null if too little of the side is past the blend.
+function readOf(S) {
+  let last = null;
+  for (const r of REACHES) {
+    const U = S.filter(([s]) => s >= SKIP && s <= r); if (U.length < 4 || U[U.length - 1][0] - U[0][0] < MIN_SPAN) break;
+    for (const deg of [1, 2]) {
+      const q = quad(U, deg); if (!q) continue; last = { U, q };
+      if (U.every(([s, x, y]) => Math.hypot(q.cx[0] + s * (q.cx[1] + s * q.cx[2]) - x, q.cy[0] + s * (q.cy[1] + s * q.cy[2]) - y) <= FIT_PX)) return last;
+    }
+  }
+  return last;
+}
+const read = S => { const R = readOf(S); return R && R.U; };
+
+// A side as a curve: at(s), s measured from the meeting point (its fit read past the blend, carried back to the
+// point), or null if it cannot be read.
+export function sideCurve(S) {
+  const R = readOf(S); if (!R) return null; const { cx, cy } = R.q;
+  return { at: s => [cx[0] + s * (cx[1] + s * cx[2]), cy[0] + s * (cy[1] + s * cy[2])] };
+}
+
+// A short line pts (from its own meeting point to the far one) read on past the far meeting point: conts are the
+// other lines leaving that point (point lists starting there). The one whose direction is closest to the short
+// line's chord, within THROUGH_DEG, is joined on, leaving out the blend (SKIP px) around the far point (and around
+// blend, the points merged into it). Returns pts as they are when no line carries on.
+export function onThrough(pts, conts, blend = []) {
+  const a = pts[0], b = pts[pts.length - 1], ch = unit(b[0] - a[0], b[1] - a[1]); let best = null, bo = THROUGH_DEG;
+  if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-9) return pts;
+  for (const c of conts) {
+    const d = sideDir(outward(b, c)); if (!d) continue;
+    const off = Math.acos(Math.max(-1, Math.min(1, d[0] * ch[0] + d[1] * ch[1]))) / DEG; if (off <= bo) { bo = off; best = c; }
+  }
+  if (!best) return pts;
+  const far = p => [b, ...blend].every(q => Math.hypot(p[0] - q[0], p[1] - q[1]) > SKIP);
+  return [...pts.filter((p, i) => i === 0 || far(p)), ...best.filter(far)];
+}
+
+// The direction a side leaves the meeting point in (unit, outward), or null if too little of it is past the blend.
+export function sideDir(S) {
+  const R = readOf(S); return R ? unit(R.q.cx[1], R.q.cy[1]) : null;
+}
+
+// The curve through two sides (a in, b out): its direction at the point (unit, along b) and the curve itself.
+export function across(a, b) {
+  const A = read(a), B = read(b); if (!A || !B) return null;
+  const q = quad([...A.map(([s, x, y]) => [-s, x, y]), ...B]);
+  if (!q) return null;
+  return { t: unit(q.cx[1], q.cy[1]), at: s => [q.cx[0] + s * (q.cx[1] + s * q.cx[2]), q.cy[0] + s * (q.cy[1] + s * q.cy[2])] };
+}
+
+// A curve through a short line of length L between two meeting points: side1 leaves the first point (away from the
+// line), side2 the second, both as from `outward`. Returns null unless the two sides are opposite within THROUGH_DEG;
+// else { off, t0, t1, at }: t0 and t1 the directions (unit, from the first point toward the second) at each point,
+// at(s) the curve with s = 0 at the first point and s = L at the second.
+export function bridge(side1, side2, L) {
+  const off = offOpposite(sideDir(side1), sideDir(side2)); if (off > THROUGH_DEG) return null;
+  const q = quad([...read(side1).map(([s, x, y]) => [-s, x, y]), ...read(side2).map(([s, x, y]) => [L + s, x, y])]);
+  if (!q) return null;
+  const tan = s => unit(q.cx[1] + 2 * s * q.cx[2], q.cy[1] + 2 * s * q.cy[2]);
+  return { off, t0: tan(0), t1: tan(L), at: s => [q.cx[0] + s * (q.cx[1] + s * q.cx[2]), q.cy[0] + s * (q.cy[1] + s * q.cy[2])] };
+}
+
+// How far two sides are from continuing each other: degrees off opposite, or Infinity if either cannot be read.
+export function offOpposite(da, db) {
+  if (!da || !db) return Infinity;
+  return Math.acos(Math.max(-1, Math.min(1, -(da[0] * db[0] + da[1] * db[1])))) / DEG;
+}
+
+// sides: [samples] for each line leaving one meeting point. Returns { pairs: [[i, j, off]], read: [bool] }: the
+// lines that continue each other, closest to opposite first, each line in one pair at most.
+export function pairUp(sides) {
+  const dirs = sides.map(sideDir), cand = [];
+  for (let i = 0; i < sides.length; i++) for (let j = i + 1; j < sides.length; j++) {
+    const off = offOpposite(dirs[i], dirs[j]); if (off <= THROUGH_DEG) cand.push([i, j, off]);
+  }
+  cand.sort((p, q) => p[2] - q[2] || p[0] - q[0] || p[1] - q[1]);
+  const taken = new Set(), pairs = [];
+  for (const [i, j, off] of cand) { if (taken.has(i) || taken.has(j)) continue; taken.add(i); taken.add(j); pairs.push([i, j, off]); }
+  return { pairs, read: dirs.map(Boolean) };
+}
+
+// Two meeting points c1, c2 joined by a short line, each with two other lines (a1, b1 at c1; a2, b2 at c2, as
+// point lists leaving them). They are one crossing if the four lines, each read past its own blend, pair up into two curves
+// (one line from each point in each) that cross at CROSS_DEG or more. Returns the pairing [[x1, x2], [y1, y2]]
+// (indices 0/1 into [a1, b1] and [a2, b2]) or null.
+export function crossingAt(c1, c2, ends1, ends2) {
+  const d1 = ends1.map(p => sideDir(outward(c1, p))), d2 = ends2.map(p => sideDir(outward(c2, p)));
+  let best = null;
+  for (const [x, y] of [[0, 1], [1, 0]]) {
+    const o1 = offOpposite(d1[0], d2[x]), o2 = offOpposite(d1[1], d2[y]);
+    if (o1 > THROUGH_DEG || o2 > THROUGH_DEG) continue;
+    const t1 = unit(d2[x][0] - d1[0][0], d2[x][1] - d1[0][1]), t2 = unit(d2[y][0] - d1[1][0], d2[y][1] - d1[1][1]);
+    const cross = Math.asin(Math.min(1, Math.abs(t1[0] * t2[1] - t1[1] * t2[0]))) / DEG;
+    if (cross < CROSS_DEG) continue;
+    if (!best || o1 + o2 < best.off) best = { off: o1 + o2, pairs: [[0, x], [1, y]] };
+  }
+  return best && best.pairs;
+}
+
+// Where a meeting point at c belongs, given the curves through it (from `across`, s = 0 near c): where the first
+// two cross, or with one, its nearest point to c. Returns c itself if that is more than MOVE_PX away.
+export function placeAt(c, curves) {
+  let p = null;
+  if (curves.length >= 2) {
+    // Newton on f(s, u) = A(s) - B(u) from (0, 0)
+    const A = curves[0].at, B = curves[1].at, h = 1e-4; let s = 0, u = 0;
+    for (let it = 0; it < 20; it++) {
+      const a = A(s), b = B(u), fx = a[0] - b[0], fy = a[1] - b[1];
+      const as = A(s + h), bu = B(u + h), j11 = (as[0] - a[0]) / h, j21 = (as[1] - a[1]) / h, j12 = -(bu[0] - b[0]) / h, j22 = -(bu[1] - b[1]) / h;
+      const det = j11 * j22 - j12 * j21; if (Math.abs(det) < 1e-9) break;
+      const ds = (fx * j22 - fy * j12) / det, du = (j11 * fy - j21 * fx) / det; s -= ds; u -= du;
+      if (Math.abs(ds) + Math.abs(du) < 1e-7) break;
+    }
+    p = A(s);
+  } else if (curves.length === 1) {
+    const A = curves[0].at; let s = 0;
+    for (let it = 0; it < 20; it++) {   // minimise |A(s) - c|^2
+      const a = A(s), a1 = A(s + 1e-4), a0 = A(s - 1e-4), d1 = [(a1[0] - a0[0]) / 2e-4, (a1[1] - a0[1]) / 2e-4], d2 = [(a1[0] - 2 * a[0] + a0[0]) / 1e-8, (a1[1] - 2 * a[1] + a0[1]) / 1e-8];
+      const g = (a[0] - c[0]) * d1[0] + (a[1] - c[1]) * d1[1], H = d1[0] * d1[0] + d1[1] * d1[1] + (a[0] - c[0]) * d2[0] + (a[1] - c[1]) * d2[1];
+      if (Math.abs(H) < 1e-12) break; const ds = g / H; s -= ds; if (Math.abs(ds) < 1e-7) break;
+    }
+    p = A(s);
+  }
+  if (!p || !Number.isFinite(p[0]) || Math.hypot(p[0] - c[0], p[1] - c[1]) > MOVE_PX) return c;
+  return p;
+}
+

@@ -5,7 +5,8 @@
 //                  blocks and stay as found: nothing is combined automatically.
 //   edges        - the line where two regions meet, traced once, with the region on each side
 //   meeting pts  - where three or more regions meet. Points under MERGE_PX apart are one meeting point, so a
-//                  crossing of two lines is one point.
+//                  crossing of two lines is one point; so are two a little further apart whose lines pair up
+//                  into two curves that cross (the blend of colors smeared the crossing: mergeCrossings).
 //   your shapes  - made by joining regions that touch: the outline of the regions together, without the
 //                  boundaries between them. A new shape each time; its regions stay (hidden, to start with).
 //   hidden       - regions and shapes can be hidden: they stay here and can be used, but are left out of the SVG.
@@ -16,8 +17,10 @@
 // loop with no anchor on it. Every visible outline is a loop of whole lines. Each line is fitted once, in one
 // direction, with its ends fixed on its anchors (src/fitopen.js; a closed loop uses the closed-outline fitter
 // unchanged), and is used reversed by the neighbour on its other side, so both have identical numbers. At an
-// anchor, two lines that continue each other (end directions opposite within THROUGH_DEG) get one shared
-// direction there, so the line through has no kink; the lines that end there meet it at a corner.
+// anchor, two lines that continue each other get one shared direction there, so the line through has no kink;
+// the lines that end there meet it at a corner. Which lines continue each other is read when the image is traced,
+// past the blend at each meeting point (runThrough, src/trace/crossings.js); a line too short for that falls back
+// on its end directions (opposite within THROUGH_DEG).
 //
 // No DOM here: the page (src/app.js) and the command line use it.
 import { partitionSteps, planarMap, UP } from './trace/planar.js';
@@ -30,6 +33,7 @@ import { OpenShape } from './fitopen.js';
 import { rint, npMedian } from './num.js';
 import { EXPORT_DEFAULTS, okHex, r2, num } from './svg.js';
 import { readRaster } from './raster.js';
+import { outward, pairUp, across, sideCurve, bridge, onThrough, crossingAt, placeAt, CROSS_LEN, BRIDGE_LEN } from './trace/crossings.js';
 
 export const MERGE_PX = 1.5;      // meeting points this close (straight-line distance, px) and joined by an edge
 export const MERGE_LEN = 2.5;     // no longer than this along the pixel cracks are one meeting point
@@ -77,9 +81,14 @@ export function* traceRegions(rgba, W, H, options = {}) {
   const nv = G.vertices.length, par = Array.from({ length: nv }, (_, i) => i), find = v => { while (par[v] !== v) v = par[v] = par[par[v]]; return v; };
   const tiny = G.edges.map(e => e.a >= 0 && e.b >= 0 && e.a !== e.b && elen(e.pts) <= MERGE_LEN && Math.hypot(G.vertices[e.a][0] - G.vertices[e.b][0], G.vertices[e.a][1] - G.vertices[e.b][1]) <= MERGE_PX);
   G.edges.forEach((e, i) => { if (tiny[i]) { const a = find(e.a), b = find(e.b); if (a !== b) par[Math.max(a, b)] = Math.min(a, b); } });
+  // a crossing smeared over two meeting points by the blend: merged when its four lines pair up into two curves
+  mergeCrossings(G, tiny, find, par, elen);
   const vid = new Map(), vertices = [], sums = [];
   for (let v = 0; v < nv; v++) { const r = find(v); if (!vid.has(r)) { vid.set(r, vertices.length); vertices.push(null); sums.push([0, 0, 0]); } const s = sums[vid.get(r)]; s[0] += G.vertices[v][0]; s[1] += G.vertices[v][1]; s[2]++; }
   sums.forEach((s, i) => { vertices[i] = [s[0] / s[2] - x0, s[1] / s[2] - y0]; });
+  // where the meeting points merged into each lay: the blend spreads around all of them
+  const members = vertices.map(() => []);
+  for (let v = 0; v < nv; v++) members[vid.get(find(v))].push([G.vertices[v][0] - x0, G.vertices[v][1] - y0]);
   const edges = [];
   G.edges.forEach((e, id) => {
     if (tiny[id]) return;
@@ -89,6 +98,7 @@ export function* traceRegions(rgba, W, H, options = {}) {
     if (a >= 0) { pts[0] = vertices[a][0]; pts[1] = vertices[a][1]; pts[2 * m - 2] = vertices[b][0]; pts[2 * m - 1] = vertices[b][1]; }
     edges.push({ id, a, b, pts, left: e.left, right: e.right, len: elen(e.pts) });
   });
+  const through = runThrough(edges, vertices, members);
   yield;
   // regions and their outlines (loops of edges with the region on the left)
   const regions = regs.map((r, i) => ({ id: i, colorKey: r.color, area: r.area, background: r.background, clear: r.clear }));
@@ -110,9 +120,91 @@ export function* traceRegions(rgba, W, H, options = {}) {
     const v = shapeNoise(round2(smooth(resample(loopPts(edges, c.h))))); if (v !== null) rough.push(v); yield;
   }
   const noise = rough.length ? npMedian(rough) : 0.15;
-  return { w, h, crop: { x: x0, y: y0, w, h }, palette, background, noise, regions, edges, vertices, L: P.L, LW: P.W, LH: P.H, bgRegion: bgR, speckArea,
+  return { w, h, crop: { x: x0, y: y0, w, h }, palette, background, noise, regions, edges, vertices, through, L: P.L, LW: P.W, LH: P.H, bgRegion: bgR, speckArea,
     rgba: cropRGBA(rgba, W, x0, y0, w, h) };
 }
+// G's edge i as points leaving its a end (atA) or its b end
+const gPts = (e, atA) => atA ? e.pts : e.pts.slice().reverse();
+function mergeCrossings(G, tiny, find, par, elen) {
+  const ends = new Map(), pos = new Map(), cnt = new Map();
+  const add = (r, end) => { if (!ends.has(r)) ends.set(r, []); ends.get(r).push(end); };
+  G.vertices.forEach((v, i) => { const r = find(i), p = pos.get(r) || [0, 0]; pos.set(r, [p[0] + v[0], p[1] + v[1]]); cnt.set(r, (cnt.get(r) || 0) + 1); });
+  for (const [r, p] of pos) pos.set(r, [p[0] / cnt.get(r), p[1] / cnt.get(r)]);
+  G.edges.forEach((e, i) => { if (tiny[i] || e.a < 0) return; add(find(e.a), { i, atA: true }); add(find(e.b), { i, atA: false }); });
+  const cand = G.edges.map((e, i) => i).filter(i => { const e = G.edges[i]; return !tiny[i] && e.a >= 0 && find(e.a) !== find(e.b) && elen(e.pts) <= CROSS_LEN; })
+    .sort((i, j) => elen(G.edges[i].pts) - elen(G.edges[j].pts) || i - j);
+  for (const i of cand) {
+    const e = G.edges[i], ra = find(e.a), rb = find(e.b);
+    if (ra === rb || ends.get(ra).length !== 3 || ends.get(rb).length !== 3) continue;
+    const o1 = ends.get(ra).filter(x => x.i !== i), o2 = ends.get(rb).filter(x => x.i !== i);
+    if (o1.length !== 2 || o2.length !== 2 || o1.some(x => o2.some(y => y.i === x.i))) continue;
+    const pts = x => {   // a short line read on through its far meeting point
+      const e = G.edges[x.i], p = gPts(e, x.atA), far = find(x.atA ? e.b : e.a);
+      if (elen(e.pts) > BRIDGE_LEN || far === ra || far === rb || !ends.has(far)) return p;
+      return onThrough(p, ends.get(far).filter(y => y.i !== x.i).map(y => gPts(G.edges[y.i], y.atA)));
+    };
+    if (!crossingAt(pos.get(ra), pos.get(rb), o1.map(pts), o2.map(pts))) continue;
+    tiny[i] = true;
+    const keep = Math.min(ra, rb), gone = Math.max(ra, rb);
+    par[gone] = keep; ends.set(keep, [...o1, ...o2]); ends.delete(gone);
+    const pa = pos.get(ra), pb = pos.get(rb), na = cnt.get(ra), nb = cnt.get(rb);
+    pos.set(keep, [(pa[0] * na + pb[0] * nb) / (na + nb), (pa[1] * na + pb[1] * nb) / (na + nb)]); cnt.set(keep, na + nb);
+  }
+}
+// Which lines run on through each meeting point, and the meeting point moved onto those curves (src/trace/
+// crossings.js). Moves the vertices and the ends of their edges. Returns Map(vertex -> { pairs: [{ a, b, t }],
+// read: Set of the ends that could be read }), where a and b are ends [edge, atA] and t the direction (unit) the
+// curve leaves along b.
+function runThrough(edges, vertices, members) {
+  const endsAt = vertices.map(() => []);
+  edges.forEach((e, k) => { if (e.a < 0) return; endsAt[e.a].push([k, true]); endsAt[e.b].push([k, false]); });
+  const ptsOf = ([k, atA]) => { const p = edges[k].pts, m = p.length / 2, o = []; for (let q = 0; q < m; q++) { const i = atA ? q : m - 1 - q; o.push([p[2 * i], p[2 * i + 1]]); } return o; };
+  const readOf = x => {   // a short line read on through its far meeting point
+    const e = edges[x[0]], far = x[1] ? e.b : e.a, p = ptsOf(x);
+    if (e.len > BRIDGE_LEN || far === (x[1] ? e.a : e.b) || endsAt[far].length < 3) return p;
+    return onThrough(p, endsAt[far].filter(y => y[0] !== x[0]).map(ptsOf), members[far]);
+  };
+  const out = new Map(), sidesAt = new Map(), curvesAt = new Map(), paired = new Set();
+  endsAt.forEach((ends, v) => {
+    if (ends.length < 3) return;
+    const c = vertices[v], sides = ends.map(x => outward(c, readOf(x), members[v])), { pairs, read } = pairUp(sides);
+    const curves = pairs.map(([i, j]) => across(sides[i], sides[j]));
+    const ps = pairs.map(([i, j], q) => ({ a: ends[i], b: ends[j], t: curves[q] ? curves[q].t : null })).filter(p => p.t);
+    for (const p of ps) { paired.add(endKey(p.a)); paired.add(endKey(p.b)); }
+    out.set(v, { pairs: ps, read: new Set(ends.filter((x, i) => read[i]).map(endKey)) });
+    // one curve through and one line ending on it: where that line, carried on past the blend, meets the curve
+    const run = curves.filter(Boolean), stubs = ends.map((x, i) => i).filter(i => read[i] && !pairs.some(([a, b]) => a === i || b === i));
+    if (run.length === 1 && stubs.length === 1) { const sc = sideCurve(sides[stubs[0]]); if (sc) run.push(sc); }
+    sidesAt.set(v, sides); curvesAt.set(v, run);
+  });
+  // short lines the curve they are part of runs along: bridged from the lines either side, closest first
+  const cand = [];
+  edges.forEach((e, k) => {
+    if (e.a < 0 || e.a === e.b || e.len > BRIDGE_LEN || !out.has(e.a) || !out.has(e.b)) return;
+    if (paired.has(endKey([k, true])) || paired.has(endKey([k, false]))) return;
+    endsAt[e.a].forEach((x, i) => { if (x[0] === k || paired.has(endKey(x))) return;
+      endsAt[e.b].forEach((y, j) => { if (y[0] === k || y[0] === x[0] || paired.has(endKey(y))) return;
+        const B = bridge(sidesAt.get(e.a)[i], sidesAt.get(e.b)[j], e.len); if (B) cand.push({ k, x, y, B }); }); });
+  });
+  cand.sort((p, q) => p.B.off - q.B.off || p.k - q.k);
+  for (const { k, x, y, B } of cand) {
+    const ka = endKey([k, true]), kb = endKey([k, false]);
+    if ([ka, kb, endKey(x), endKey(y)].some(z => paired.has(z))) continue;
+    [ka, kb, endKey(x), endKey(y)].forEach(z => paired.add(z));
+    const e = edges[k];
+    out.get(e.a).pairs.push({ a: x, b: [k, true], t: B.t0 }); out.get(e.b).pairs.push({ a: [k, false], b: y, t: B.t1 });
+    if (!curvesAt.get(e.a).length) curvesAt.set(e.a, [{ at: B.at }]);
+    if (!curvesAt.get(e.b).length) curvesAt.set(e.b, [{ at: s => B.at(s + e.len) }]);
+  }
+  const moved = [];
+  for (const [v, curves] of curvesAt) { const c = vertices[v], to = placeAt(c, curves); if (to !== c) moved.push([v, to]); }
+  for (const [v, to] of moved) {
+    vertices[v] = to;
+    for (const [k, atA] of endsAt[v]) { const p = edges[k].pts, j = atA ? 0 : p.length - 2; p[j] = to[0]; p[j + 1] = to[1]; }
+  }
+  return out;
+}
+const endKey = ([k, atA]) => `${k}${atA ? 'a' : 'b'}`;
 function cropRGBA(rgba, W, x0, y0, cw, ch) {
   const out = new Uint8ClampedArray(cw * ch * 4);
   for (let y = 0; y < ch; y++) out.set(rgba.subarray(((y + y0) * W + x0) * 4, ((y + y0) * W + x0 + cw) * 4), y * cw * 4);
@@ -281,17 +373,30 @@ export function compute(M) {
   const ends = new Map();
   for (const st of stretches) if (!st.closed) { for (const [e, v] of [[0, st.va], [1, st.vb]]) { if (!ends.has(v)) ends.set(v, []); ends.get(v).push({ st, e, d: e === 0 ? st.pr.d0 : st.pr.d1 }); } }
   M.anchors = new Set();
+  // which end of which edge a line's end is (as R.through names them)
+  const edgeEnd = (st, e) => { const [k, d] = e === 0 ? st.seq[0] : st.seq[st.seq.length - 1]; return endKey([k, (e === 0) === (d > 0)]); };
+  const join = (a, b, t) => {   // t: travel from a's line into b's
+    for (const [x, lv] of [[a, [-t[0], -t[1]]], [b, t]]) { if (x.e === 0) x.st.t0 = lv; else x.st.t1 = [-lv[0], -lv[1]]; }
+    a.st.thr[a.e] = { st: b.st, e: b.e }; b.st.thr[b.e] = { st: a.st, e: a.e };
+  };
   for (const [v, list] of ends) {
     M.anchors.add(v);
+    const taken = new Set(), R = M.R.through && M.R.through.get(v);
+    list.forEach(x => { x.k = edgeEnd(x.st, x.e); });
+    // read past the blend (src/trace/crossings.js)
+    if (R) for (const p of R.pairs) {
+      const i = list.findIndex(x => x.k === endKey(p.a)), j = list.findIndex(x => x.k === endKey(p.b));
+      if (i < 0 || j < 0 || taken.has(i) || taken.has(j) || list[i].st === list[j].st) continue;
+      taken.add(i); taken.add(j); join(list[i], list[j], p.t);
+    }
+    // lines too short to be read past the blend: by the directions at their ends
     const pairs = [];
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const a = list[i], b = list[j];
-      if (a.st === b.st) continue; const dt = a.d[0] * b.d[0] + a.d[1] * b.d[1]; if (dt < -COS_THROUGH) pairs.push([dt, i, j]); }
+      if (a.st === b.st || taken.has(i) || taken.has(j) || (R && R.read.has(a.k) && R.read.has(b.k))) continue;
+      const dt = a.d[0] * b.d[0] + a.d[1] * b.d[1]; if (dt < -COS_THROUGH) pairs.push([dt, i, j]); }
     pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1] || p[2] - q[2]);
-    const taken = new Set();
     for (const [, i, j] of pairs) { if (taken.has(i) || taken.has(j)) continue; taken.add(i); taken.add(j);
-      const a = list[i], b = list[j], t = unit(b.d[0] - a.d[0], b.d[1] - a.d[1]);   // travel from a's line into b's
-      for (const [x, lv] of [[a, [-t[0], -t[1]]], [b, t]]) { if (x.e === 0) x.st.t0 = lv; else x.st.t1 = [-lv[0], -lv[1]]; }
-      a.st.thr[a.e] = { st: b.st, e: b.e }; b.st.thr[b.e] = { st: a.st, e: a.e }; }
+      const a = list[i], b = list[j]; join(a, b, unit(b.d[0] - a.d[0], b.d[1] - a.d[1])); }
   }
   // a fitter per line, kept as long as the line and its end directions stay the same
   const todo = [];

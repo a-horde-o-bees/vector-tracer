@@ -213,20 +213,27 @@ both still seen through the wing). Every outline in the drawing is smooth (no jo
 only true corners are at junctions. Painted through its map at 4x4 samples per pixel the drawing is within 0.53 of
 `bee.png` per pixel (0..765; half a pixel off gives over 2.5).
 
-The bee's best fit (522 points; 28 junctions in the drawing):
+The bee's best fit, first as the tool found it (275 joints in the fit; 28 junctions in the drawing):
 
-- The fit is 0.10 px from the true edge on average, 1.12 px at most. The places over 1 px (and the stretches of edge
+- The fit was 0.10 px from the true edge on average, 1.12 px at most. The places over 1 px (and the stretches of edge
   more than 1 px from the fit, up to 1.84 px) are all where a wing edge meets the thorax or its dark spot at a
   shallow angle: the sliver between the two edges is under 2 px wide and the tracer's corner lands a few pixels along
   from where they cross.
-- Every junction has a corner in the fit, and only 2 corners are on a smooth edge with no junction near: both on the
+- Every junction had a corner in the fit, and only 2 corners were on a smooth edge with no junction near: both on the
   right wing, 5 px along from where it meets the thorax (112 degrees) and its spot (15 degrees) at a shallow angle.
-- 6 edges that run on smoothly through a junction bend there in the fit, by 11 to 41 degrees: the right wing edge
+- 6 edges that run on smoothly through a junction bent there in the fit, by 11 to 41 degrees: the right wing edge
   crossing the thorax spot (41), the abdomen and the wing edge where each wing crosses the abdomen's outline (25 and 11
-  on the left, 17 and 14 on the right), and the right wing edge crossing the second stripe (12). This is what the owner saw as
-  curves not continuing through where they meet: each edge is split into separate lines at the crossing and every line
-  is fitted alone, so nothing makes the two halves leave the crossing in line. Joining regions already runs a line
-  smoothly through a meeting point that dissolves; a crossing keeps its meeting point, so it gets no such help.
+  on the left, 17 and 14 on the right), and the right wing edge crossing the second stripe (12). This is what the
+  owner saw as curves not continuing through where they meet. Each crossing came out of the label map as two meeting
+  points a pixel or two apart (the pixels there blend three or four colors), and the end directions, read from the
+  first pixels of each line, were bent by that blend, so the halves of a curve were not paired.
+
+Crossings read past the blend (`src/trace/crossings.js`, below under the regions model) took it to 240 joints, 0.085
+px from the true edge on average (1.13 at most), and **no edge bends where it runs through a junction**. Still listed:
+4 places the fit is off by just over 1 px and 7 stretches of edge missed by up to 1.97 px (the same shallow wing
+meetings as before), and 2 corners on a smooth edge: the right wing's 116 degrees beside the thorax (as before) and
+15 degrees on the tight bend (4.9 px rounding) of the third stripe 8 px below where the left wing crosses it, which is
+the fitter's corner rule meeting a bend tighter than the rest of the drawing, not a crossing.
 - The antenna's middle bend is a curve in the drawing (the outside rounded at 12.6 px). The fit follows it with no
   corner, and with the largest corner rounding at 15 px or more the tool would list the corner that appears there as
   a corner on a smooth edge, giving the drawing's rounding beside it.
@@ -524,8 +531,8 @@ The browser keeps choices per image in `localStorage` under `vector-tracer:<hash
   - `refit.test.mjs`: a refit after a switched corner or an added pin (reusing pieces) is identical to a fresh fit
   - `regions.test.mjs`: the regions model on the bee and `split`, `three`, `stripe`, `hole` (made by drawing at 8x
     and box-filtering down): shared lines identical (reversed) in both neighbours' exported path data, every
-    outline closed, joining the split disc gives the circle, joining a bee wing dissolves the meeting points
-    between its pieces and runs smoothly through the stripe crossings, through lines have no kink (under 1 degree)
+    outline closed, joining the split disc gives the circle, each stripe edge crosses a bee wing's outline at one
+    meeting point, which stays when the wing is joined, and the wing runs smoothly through it, through lines have no kink (under 1 degree)
     and corners are corners (over 20 degrees), working file v3 round trip and the note for an old file
   - `workfile.test.mjs` as before
   - `truth.test.mjs`: the bee's source drawing painted through its map is `bee.png` (so the map is right), then the
@@ -656,7 +663,9 @@ with more pixels than 4096 x 4096 are refused (tracing works at 4x).
 - **Regions are building blocks and stay as generated.** `planar.js` gives regions, edges (crack polylines at
   4x, so 0.25 px steps) and vertices. Nothing is combined. Edges no longer than 2.5 px whose ends are within
   1.5 px are dropped and their ends merged into one meeting point (a crossing of two lines comes out of the
-  label map as two vertices under a pixel apart). Each region's outline is a set of loops of half-edges with the
+  label map as two vertices under a pixel apart). A crossing the blend smeared further (two vertices up to 4 px
+  apart, each with two other lines) is merged too when its four lines pair up into two curves crossing at 20
+  degrees or more (`mergeCrossings`, below). Each region's outline is a set of loops of half-edges with the
   region on the left (`cycles`; where a region touches itself at a point, the sharpest left turn is taken).
 - **Shared boundaries match.** `compute(M)` works out what is shown: an edge is active if it is on the outline of a
   visible region or shape (the background is a rectangle and has no outline). A vertex with three or more active
@@ -664,9 +673,27 @@ with more pixels than 4096 x 4096 are refused (tracing works at 4x).
   or a closed loop. Its canonical direction is the smaller of its two edge sequences; it is prepared once
   (`prepareOpen`, or `prepare` for a loop) and fitted once, and an outline that runs it the other way reverses
   the fitted pieces exactly (`partSegs`), so the numbers in the two paths are the same.
-- **Corners where lines meet; smooth through.** End directions come from a quadratic through the first 1 to 8
-  px of the line, leaving out the end sample (`endDirection`). At an anchor, pairs whose directions are opposite
-  within 20 degrees are matched (most opposite first); a pair gets one shared direction and its ends are
+- **Corners where lines meet; smooth through.** Which lines continue each other is read once, when the image is
+  traced (`runThrough`, `src/trace/crossings.js`), past the blend: the pixels at a meeting point mix three or four
+  colors, so the traced edges bend there for a pixel or two (more where curves meet at a shallow angle). Each line
+  is read from 2 px out to 12 px from the point (8 or 6 if the line turns a corner sooner: the first reach over
+  which a straight line, or else a quadratic, stays within 0.3 px), and its direction is that fit's at the point.
+  Lines whose directions are opposite within 20 degrees continue each other (most opposite first): measured on
+  the bee, curves that carry on read 0 to 15 degrees apart, corners 47 and up. A pair's shared direction comes
+  from one quadratic through both lines, and the meeting point is moved (2 px at most) to where the curves
+  through it cross, or where a line ending on the one curve through it meets that curve when carried on.
+  - A line of 10 px or less to another meeting point is too short to read: it is read on through that point along
+    the line there that carries on in its chord's direction (`onThrough`).
+  - Two meeting points up to 4 px apart are one crossing when the four other lines pair up into two curves (one
+    line from each point in each) that cross at 20 degrees or more (`crossingAt`); they are merged before the
+    edges are built, and the blend is then left out around each of the merged points.
+  - A short line between two meeting points that a curve runs along (one line leaves it at each point, as where
+    a wing's edge and the thorax both end on an outline 2 px apart) is bridged: the lines either side are read
+    and fitted together (`bridge`).
+
+  `compute` applies these pairs at each anchor. Lines too short to be read past the blend fall back on the old
+  rule: end directions from a quadratic through the first 1 to 8 px of the line, leaving out the end sample
+  (`endDirection`), paired when opposite within 20 degrees. A pair gets one shared direction and its ends are
   `lock`ed: the piece there must be a curve with its handle along that direction (a straight piece would take
   its own chord). Other lines just end there, so outlines turn a corner.
 - **Open lines.** `OpenShape` extends `Shape`: same candidates, pieces, corners as crossings, pins, error and
@@ -719,5 +746,7 @@ check.
 - Region numbers follow the planar map's order, not reading order.
 - A meeting point exists only where three colors meet in the label map. Two colors meeting at a sharp bend are a
   corner inside a line, found as before.
-- Through directions are measured from the traced line near the point; a line that bends hard within a pixel or
-  two of the meeting point may not be paired.
+- Through directions are read past the blend at the point. Where two curves cross at a shallow angle and the
+  sliver between them is under about a pixel wide, the colors fold the sliver into a neighbour and one traced line
+  stands for both curves beyond the crossing, so one of them has to end there (the right wing over the thorax spot
+  on the bee).
