@@ -7,12 +7,21 @@
 //   off edge   - fitted outline further than 1 px from any visible edge of the source
 //   missed     - visible source edge further than 1 px from the fitted outlines (a corner cut off, a feature lost)
 //   kink       - a corner in the fit where the source edge is smooth and no junction is near
+//   corner     - a corner drawn in the source (its outline turns sharply at one point, in plain sight) that the fit
+//                has no corner at
 //   junction   - a junction the fit has no corner at
 //   through    - an edge that runs on smoothly through a junction but bends there in the fit (the fit splits it in
 //                two lines at the junction and fits each alone)
+// It also scores how well the fit explains the picture, which needs no source: the fitted SVG is painted and compared
+// with the image pixel by pixel (mean difference, and the places it is far off). With a source, the source's own
+// score is the reference: what the true drawing gets against this image (not zero, and a fit can score a little
+// under it: the program that made the image blends edge pixels its own way). Painting and comparing is a measurement
+// only; nothing in the app does it.
 //   node tools/measure/truth.mjs bee [--svg traced.svg] [--out DIR]
+//   node tools/measure/truth.mjs --all [--out DIR]      one row of figures for every image with a source
 // --svg scores a given SVG (in image pixels) in place of the app's best fit; --out writes DIR/<name>.truth.svg, the
-// image with the visible edges, the fit and every finding numbered over it.
+// image with the visible edges, the fit and every finding numbered over it. An image without a source (cat) gets the
+// picture score alone.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,10 +30,11 @@ import { MERGE } from '../../src/trace/regions.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DEG = Math.PI / 180;
-export const LIMITS = { off: 1, missed: 1, kink: 12, near: 2.5, through: 10 };
+export const LIMITS = { off: 1, missed: 1, kink: 12, near: 2.5, through: 10, far: 120, corner: 1.5 };
 
 // The visible edges of the source: outline samples (every 0.1 px) with the colours either side differing by at
 // least the tracer's own colour tolerance, and the junctions where they meet.
+const WIDE = 0.75;
 export function truthOf(name, { step = 0.1 } = {}) {
   const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/images', `${name}.source.json`), 'utf8'));
   const { shapes } = readSVG(fs.readFileSync(path.join(ROOT, 'test/images', `${name}.source.svg`), 'utf8'));
@@ -49,7 +59,14 @@ export function truthOf(name, { step = 0.1 } = {}) {
       if (k - last < per) continue; last = k;
       const before = get(k - per), after = get(k + per);
       if (!before.vis && !after.vis) continue;
-      events.push({ li, k, x: b.x, y: b.y, through: before.vis && after.vis, t: [b.tx, b.ty], into: after.vis ? 1 : -1 });
+      // The edges seen leaving this place along the outline: which way each goes and the colours either side of it,
+      // read 0.75 px off the line so a sliver too thin to be seen in the image does not count as a colour.
+      const br = [];
+      for (const [d, seen] of [[-1, before.vis], [1, after.vis]]) if (seen) {
+        const q = get(k + d * 2 * per), A = paint([q.x - q.ty * WIDE, q.y + q.tx * WIDE]), B = paint([q.x + q.ty * WIDE, q.y - q.tx * WIDE]);
+        br.push({ u: [d * q.tx, d * q.ty], key: (d > 0 ? [...A, ...B] : [...B, ...A]).map(v => Math.round(v / 12)).join(',') });
+      }
+      events.push({ li, k, x: b.x, y: b.y, through: before.vis && after.vis, t: [b.tx, b.ty], into: after.vis ? 1 : -1, br });
     }
   });
   const junctions = [];
@@ -59,7 +76,13 @@ export function truthOf(name, { step = 0.1 } = {}) {
     J.members.push(e); J.x = J.members.reduce((s, m) => s + m.x, 0) / J.members.length; J.y = J.members.reduce((s, m) => s + m.y, 0) / J.members.length;
   }
   // A junction needs two edges meeting; a lone event is an edge fading out (an anti-aliasing artefact), not one.
-  const real = junctions.filter(j => new Set(j.members.map(m => m.li)).size > 1);
+  // Nor is a place where one edge only hands over to another lying along it (two shapes sharing an edge, drawn a
+  // hair apart): all that is seen there is one line running straight on, the same colours either side.
+  const handover = J => {
+    const B = []; for (const m of J.members) for (const b of m.br) if (!B.some(c => c.key === b.key && angle(c.u, b.u) < 10)) B.push(b);
+    return B.length < 2 || (B.length === 2 && angle(B[0].u, [-B[1].u[0], -B[1].u[1]]) < 10);
+  };
+  const real = junctions.filter(j => new Set(j.members.map(m => m.li)).size > 1 && !handover(j));
   // How far a fitted corner may sit from the junction and still be its corner: where two edges meet at a shallow
   // angle a small sideways error moves the crossing a long way along them.
   for (const J of real) {
@@ -67,8 +90,57 @@ export function truthOf(name, { step = 0.1 } = {}) {
     for (const m of J.members) for (const q of J.members) if (m.li !== q.li) { const d = angle(m.t, q.t); a = Math.min(a, d, 180 - d); }
     J.angle = a; J.reach = LIMITS.near + Math.min(6, 1 / Math.sin(Math.max(a, 1) * DEG));
   }
-  return { name, lines, junctions: real, step };
+  // Corners drawn in the source: where an outline turns at one point, with the edge seen on both sides of it. One
+  // for each place (shapes that share an edge share its corners).
+  // (Seen 1 px along each way: right at a sharp tip the test either side of the outline reaches past the shape.)
+  const corners = [];
+  for (const o of lines) for (const c of o.corners) {
+    const n = o.length, get = k => o.closed ? o[(k + n) % n] : o[Math.max(0, Math.min(n - 1, k))], q = get(c.k);
+    const along = d => { for (let j = 1; j < n / 2; j++) { const r = get(c.k + d * j); if (Math.hypot(r.x - q.x, r.y - q.y) >= 1) return r; } return q; };
+    if (!along(-1).vis || !along(1).vis) continue;
+    if (!corners.some(d => Math.hypot(d.x - q.x, d.y - q.y) < 1)) corners.push({ x: q.x, y: q.y, turn: c.turn, name: o.name });
+  }
+  return { name, lines, junctions: real, corners, step };
 }
+
+// How well a drawing explains an image: the drawing painted as the image's pixels (each the mean of 8 x 8 samples
+// where an outline passes within a pixel, one sample elsewhere) against the image. mean: |difference| a pixel summed
+// over R, G and B (0..765); far: pixels over LIMITS.far off, grouped into places with how many pixels each holds.
+// A see-through image pixel is taken as lying on `background`, as the drawing does.
+export function pictureScore(shapes, X, background, png) {
+  const W = png.width, H = png.height, paint = painter(shapes, X, background), edge = new Uint8Array(W * H);
+  for (const sh of shapes) for (const o of outlines(sh, X, { step: 0.5 })) for (const q of o) {
+    const x0 = Math.floor(q.x), y0 = Math.floor(q.y);
+    for (let y = y0 - 1; y <= y0 + 1; y++) for (let x = x0 - 1; x <= x0 + 1; x++) if (x >= 0 && y >= 0 && x < W && y < H) edge[y * W + x] = 1;
+  }
+  let sum = 0; const far = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let c;
+    if (edge[y * W + x]) { c = [0, 0, 0]; for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) { const q = paint([x + (a + 0.5) / 8, y + (b + 0.5) / 8]); c[0] += q[0] / 64; c[1] += q[1] / 64; c[2] += q[2] / 64; } }
+    else c = paint([x + 0.5, y + 0.5]);
+    const i = 4 * (y * W + x), a = png.rgba[i + 3] / 255; let d = 0;
+    for (let j = 0; j < 3; j++) d += Math.abs(c[j] - (png.rgba[i + j] * a + background[j] * (1 - a)));
+    sum += d; if (d > LIMITS.far) far.push({ x, y, v: d });
+  }
+  const P = [];
+  if (far.length < 20000) for (const p of far) { const g = P.find(g => Math.hypot(g.x - p.x, g.y - p.y) < 10); if (g) { g.n++; if (p.v > g.v) g.v = p.v; } else P.push({ x: p.x, y: p.y, v: p.v, n: 1 }); }
+  return { mean: +(sum / W / H).toFixed(3), far: far.length, places: P.sort((a, b) => b.n - a.n).map(g => ({ ...g, v: Math.round(g.v) })) };
+}
+
+// The picture score of a source drawing through its map, and of a traced SVG: its seam strokes are not part of the
+// picture, its background rectangle is, and where it has none the image's own corner pixel is the ground (white
+// where that is see-through). `at` is
+// where the SVG's origin lies in the image (a single-colour trace is cropped to its ink).
+export function sourcePicture(name, png) {
+  const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/images', `${name}.source.json`), 'utf8'));
+  const { shapes } = readSVG(fs.readFileSync(path.join(ROOT, 'test/images', `${name}.source.svg`), 'utf8'));
+  return pictureScore(shapes, similarity(meta.map), meta.background, png);
+}
+export function fitPicture(svgText, png, at = [0, 0]) {
+  const { shapes } = readSVG(svgText.replace(/<path\b[^>]*fill="none"[^>]*>/g, ''));
+  return pictureScore(shapes, similarity({ deg: 0, scale: 1, ox: at[0], oy: at[1] }), png.rgba[3] < 255 ? [255, 255, 255] : [...png.rgba.subarray(0, 3)], png);
+}
+export const hasSource = name => fs.existsSync(path.join(ROOT, 'test/images', `${name}.source.svg`));
 
 // The fitted outlines of a traced SVG: segments in image pixels, the joints between them with their turn, and dense
 // samples along them. A filled path's subpaths only (seam strokes and the background rectangle are not outlines).
@@ -144,9 +216,16 @@ export function score(T, F, { width = Infinity, height = Infinity } = {}) {
   for (const j of F.joints) {
     if (j.turn <= LIMITS.kink || border(j)) continue;
     if (T.junctions.some(J => Math.hypot(J.x - j.x, J.y - j.y) < J.reach)) continue;
+    if (T.corners.some(c => Math.hypot(c.x - j.x, c.y - j.y) < LIMITS.corner)) continue;
     const { p } = nearTruth(j.x, j.y, 4); if (!p) continue;
     const r = radiusAt(T.lines[p.li], p.k, T.step);
     kinks.push({ x: j.x, y: j.y, v: j.turn, name: p.name, r: r === Infinity ? null : +r.toFixed(1) });
+  }
+  // Corners of the source with no corner in the fit (one at a junction is the junction's to report).
+  const corner = [];
+  for (const c of T.corners) {
+    if (border(c) || T.junctions.some(J => Math.hypot(J.x - c.x, J.y - c.y) < J.reach)) continue;
+    if (!F.joints.some(j => j.turn > LIMITS.kink && Math.hypot(j.x - c.x, j.y - c.y) < LIMITS.near)) corner.push({ x: +c.x.toFixed(1), y: +c.y.toFixed(1), v: Math.round(c.turn), name: c.name });
   }
   // Junctions: a fitted corner there, and edges that run through kept smooth.
   const junction = [], through = [];
@@ -169,9 +248,10 @@ export function score(T, F, { width = Infinity, height = Infinity } = {}) {
     edge: { mean: +(sum / cnt).toFixed(3), max: +max.toFixed(2) },
     off: places(off), missed: places(missed),
     kink: dedupe(kinks).map(k => ({ ...k, x: +k.x.toFixed(1), y: +k.y.toFixed(1), v: +k.v.toFixed(0) })),
+    corner,
     junction: junction.map(k => ({ ...k, x: +k.x.toFixed(1), y: +k.y.toFixed(1) })),
     through: dedupe(through).map(k => ({ ...k, x: +k.x.toFixed(1), y: +k.y.toFixed(1), v: +k.v.toFixed(0) })),
-    junctions: T.junctions.length,
+    junctions: T.junctions.length, corners: T.corners.length,
   };
 }
 
@@ -182,7 +262,7 @@ export async function bestFitSVG(name) {
   const { traceImage, createRegionModel, compute, svgRegions } = await import('../../src/regionmodel.js');
   const { createModel, fitShape, svgOf } = await import('../../src/model.js');
   const png = await loadImage(name), T = runSync(traceImage(png.rgba, png.width, png.height));
-  if (T.kind === 'ink') { const M = createModel(T.D, `${name}.png`); for (const s of M.shapes) fitShape(s); return { svg: svgOf(M), width: png.width, height: png.height }; }
+  if (T.kind === 'ink') { const M = createModel(T.D, `${name}.png`); for (const s of M.shapes) fitShape(s); return { svg: svgOf(M), width: png.width, height: png.height, at: [T.D.crop.x, T.D.crop.y] }; }
   const M = createRegionModel(T.R, `${name}.png`); for (const f of compute(M)) fitShape(f);
   return { svg: svgRegions(M), width: png.width, height: png.height };
 }
@@ -198,7 +278,7 @@ export function overlay(name, { T, F, S, fit }) {
   const png = fs.readFileSync(path.join(ROOT, 'test/images', `${name}.png`)).toString('base64');
   const edges = T.lines.map(o => { let d = '', on = false; o.forEach(q => { if (q.vis) { d += `${on ? 'L' : 'M'}${q.x.toFixed(2)} ${q.y.toFixed(2)}`; on = true; } else on = false; }); return d; }).join('');
   const fits = [...fit.svg.matchAll(/<path\b[^>]*\sd="([^"]*)"/g)].filter(m => !/fill="none"/.test(m[0])).map(m => m[1]).join('');
-  const kinds = [['off', '#ff3b30'], ['missed', '#ff9500'], ['kink', '#ffcc00'], ['junction', '#34c759'], ['through', '#00c7ff']];
+  const kinds = [['off', '#ff3b30'], ['missed', '#ff9500'], ['kink', '#ffcc00'], ['corner', '#af52de'], ['junction', '#34c759'], ['through', '#00c7ff']];
   let n = 0; const marks = [];
   for (const [k, c] of kinds) for (const f of S[k]) { n++; marks.push(`<circle cx="${f.x}" cy="${f.y}" r="4" fill="none" stroke="${c}" stroke-width="0.8"/><text x="${f.x + 4.5}" y="${f.y - 3}" fill="${c}" font-size="6" font-family="sans-serif">${n}</text>`); f.n = n; }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fit.width} ${fit.height}" width="${fit.width * 2}" height="${fit.height * 2}">
@@ -211,21 +291,46 @@ ${marks.join('\n')}
 }
 
 export function report(name, { S, F }) {
-  const L = [`${name}: ${F.joints.length} joints in the fit; ${S.junctions} junctions in the source`,
+  const L = [`${name}: ${F.joints.length} joints in the fit; ${S.junctions} junctions and ${S.corners} corners in the source`,
     `edge distance  mean ${S.edge.mean} px, largest ${S.edge.max} px`];
   const line = (k, title, fmt) => { L.push(`${title}: ${S[k].length}`); for (const f of S[k]) L.push(`  ${f.n ? `[${f.n}] ` : ''}(${f.x}, ${f.y}) ${f.name}  ${fmt(f)}`); };
   line('off', `fit off the edge by more than ${LIMITS.off} px`, f => `${f.v} px`);
   line('missed', `edge missed by more than ${LIMITS.missed} px`, f => `${f.v} px`);
   line('kink', `corners in the fit on a smooth edge (over ${LIMITS.kink}°, no junction near)`, f => `${f.v}°${f.r ? `, edge rounding ${f.r} px` : ''}`);
+  line('corner', 'corners of the source with no corner in the fit', f => `${f.v}°`);
   line('junction', 'junctions with no corner in the fit', () => '');
   line('through', `edges running through a junction that bend there in the fit (over ${LIMITS.through}°)`, f => `${f.v}°`);
   return L.join('\n');
 }
 
+// Every image with a source drawing, by name.
+export const sources = () => fs.readdirSync(path.join(ROOT, 'test/images')).filter(f => f.endsWith('.source.svg')).map(f => f.slice(0, -11)).sort();
+
+// One image's figures in a row: the findings counted, and the picture score beside the source's own.
+export async function row(name, out) {
+  const { loadImage } = await import('../../test/helpers.mjs'), png = await loadImage(name), R = await measure(name), S = R.S;
+  if (out) { fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, `${name}.truth.svg`), overlay(name, R)); }
+  const P = fitPicture(R.fit.svg, png), Q = sourcePicture(name, png);
+  return { name, joints: R.F.joints.length, mean: S.edge.mean, max: S.edge.max, off: S.off.length, missed: S.missed.length, kink: S.kink.length, corner: S.corner.length, junction: S.junction.length, through: S.through.length, picture: P.mean, far: P.far, source: Q.mean, sourceFar: Q.far };
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const name = process.argv[2] || 'bee', arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
-  const svgFile = arg('--svg'), out = arg('--out');
-  const R = await measure(name, svgFile ? fs.readFileSync(svgFile, 'utf8') : null);
-  if (out) { fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, `${name}.truth.svg`), overlay(name, R)); }
-  console.log(report(name, R));
+  const svgFile = arg('--svg'), out = arg('--out'), src = hasSource(name);
+  if (name === '--all') {
+    const cols = ['name', 'joints', 'mean', 'max', 'off', 'missed', 'kink', 'corner', 'junction', 'through', 'picture', 'far', 'source', 'sourceFar'];
+    console.log(cols.map((c, i) => i ? c.padStart(9) : c.padEnd(9)).join(''));
+    for (const n of sources()) { const r = await row(n, out); console.log(cols.map((c, i) => i ? String(r[c]).padStart(9) : r[c].padEnd(9)).join('')); }
+    process.exit(0);
+  }
+  const { loadImage } = await import('../../test/helpers.mjs'), png = await loadImage(name);
+  const svg = svgFile ? fs.readFileSync(svgFile, 'utf8') : null;
+  const R = src ? await measure(name, svg) : { fit: svg ? { svg } : await bestFitSVG(name) };
+  if (src) {
+    if (out) { fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, `${name}.truth.svg`), overlay(name, R)); }
+    console.log(report(name, R));
+  }
+  const line = (title, P) => console.log(`${title}: mean difference ${P.mean} of 765 a pixel; ${P.far} pixels over ${LIMITS.far} off${P.places.length ? ' at ' + P.places.slice(0, 8).map(g => `(${g.x}, ${g.y}) ${g.n} px`).join(', ') : ''}`);
+  if (src) line('picture, source drawing', sourcePicture(name, png));
+  line(src ? 'picture, fit           ' : `${name}: picture, fit`, fitPicture(R.fit.svg, png, R.fit.at));
 }

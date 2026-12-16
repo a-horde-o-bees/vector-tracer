@@ -1,0 +1,6 @@
+{
+  "about": "airplane.png is airplane.source.svg (Twemoji 2708, see test/images/SOURCES.md) drawn at 10 px a unit with a 20 px margin on a white 400 px square (tools/measure/render.mjs).",
+  "size": [400, 400],
+  "map": { "deg": 0, "scale": 10, "ox": 20, "oy": 20 },
+  "background": [255, 255, 255]
+}

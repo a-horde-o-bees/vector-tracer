@@ -1,8 +1,8 @@
 // The ground truth of a traced image, read from the SVG it was rendered from: every shape's outline as dense
 // samples in image pixels, which parts of those outlines can be seen once the shapes are painted in order, and where
 // the outlines have sharp corners. Used by tools/measure/truth.mjs. Reads <path>, <rect> (with rx), <ellipse>,
-// <circle>, <polygon> and <polyline>, filled (nonzero) or stroked with round caps and joins; fill, fill-opacity,
-// stroke and stroke-width. No groups, no transforms on elements, no gradients.
+// <circle>, <polygon> and <polyline>, filled (nonzero, or even-odd where fill-rule says so) or stroked with round
+// caps and joins; fill, fill-opacity, stroke and stroke-width. No groups, no transforms on elements, no gradients.
 
 const DEG = Math.PI / 180;
 const attr = (tag, k) => { const m = tag.match(new RegExp(`\\s${k}="([^"]*)"`)); return m ? m[1] : null; };
@@ -87,7 +87,7 @@ export function readSVG(text) {
     const fill = attr(tag, 'fill'), stroke = attr(tag, 'stroke');
     shapes.push({
       i: shapes.length, tag: kind, fill: fill === null ? [0, 0, 0] : hex(fill), stroke: hex(stroke),
-      alpha: +(attr(tag, 'fill-opacity') ?? 1) * +(attr(tag, 'opacity') ?? 1), width: +(attr(tag, 'stroke-width') ?? 1), subs: parsePath(d),
+      alpha: +(attr(tag, 'fill-opacity') ?? 1) * +(attr(tag, 'opacity') ?? 1), evenodd: attr(tag, 'fill-rule') === 'evenodd', width: +(attr(tag, 'stroke-width') ?? 1), subs: parsePath(d),
     });
   }
   const vb = (attr(text.match(/<svg\b[^>]*>/)[0], 'viewBox') || '').split(/[\s,]+/).map(Number);
@@ -144,7 +144,7 @@ export function painter(shapes, X, background = [0, 0, 0]) {
       const box = bbox(O.flat());
       return p => p[0] >= box[0] && p[0] <= box[2] && p[1] >= box[1] && p[1] <= box[3] && segs.some(([a, b, r]) => segDist(p, a, b) <= r);
     }
-    // Nonzero winding, with the edges bucketed in 1 px bands of y.
+    // Winding (nonzero, or odd for even-odd), with the edges bucketed in 1 px bands of y.
     const band = new Map(), box = bbox(O.flat());
     for (const o of O) for (let j = 0; j < o.length; j++) {
       const a = o[j], b = o[(j + 1) % o.length]; if (a.y === b.y) continue;
@@ -155,7 +155,7 @@ export function painter(shapes, X, background = [0, 0, 0]) {
       let w = 0; for (const [a, b] of band.get(Math.floor(p[1])) || []) {
         if ((a.y <= p[1]) !== (b.y <= p[1])) { const x = a.x + (p[1] - a.y) / (b.y - a.y) * (b.x - a.x); if (x > p[0]) w += b.y > a.y ? 1 : -1; }
       }
-      return w !== 0;
+      return sh.evenodd ? (w & 1) !== 0 : w !== 0;
     };
   });
   return p => {

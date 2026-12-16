@@ -1,38 +1,53 @@
-// The bee's best fit against the drawing it was rendered from (test/images/bee.source.svg; tools/measure/truth.mjs
-// says what each figure means). The source is read exactly, so it is checked first against bee.png: if the map from
-// SVG units to pixels were off, every figure after it would be measuring that instead.
+// Every image with a source drawing (test/images/SOURCES.md) scored against it: tools/measure/truth.mjs says what
+// each figure means. The source is read exactly, so it is checked first against the image: if the map from SVG units
+// to pixels were off, or a shape misread, every figure after it would be measuring that instead.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { ROOT, loadImage } from './helpers.mjs';
-import { readSVG, similarity, painter } from '../tools/measure/svgtruth.mjs';
-import { measure } from '../tools/measure/truth.mjs';
+import { loadImage } from './helpers.mjs';
+import { sources, sourcePicture, truthOf, row } from '../tools/measure/truth.mjs';
 
-test('bee: the source SVG, painted through its map, is bee.png', async () => {
-  const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/images/bee.source.json'), 'utf8'));
-  const { shapes } = readSVG(fs.readFileSync(path.join(ROOT, 'test/images/bee.source.svg'), 'utf8'));
-  const paint = painter(shapes, similarity(meta.map), meta.background), png = await loadImage('bee');
-  let sum = 0, n = 0;
-  for (let y = 0; y < png.height; y += 2) for (let x = 0; x < png.width; x += 2) {
-    let c = [0, 0, 0];
-    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { const q = paint([x + (a + 0.5) / 4, y + (b + 0.5) / 4]); c = c.map((v, j) => v + q[j] / 16); }
-    const i = 4 * (y * png.width + x); sum += c.reduce((s, v, j) => s + Math.abs(v - png.rgba[i + j]), 0); n++;
-  }
-  // Mean |difference| per pixel, summed over R, G and B (0..765). Off by half a pixel it is over 2.5.
-  assert.ok(sum / n < 0.8, `mean difference ${(sum / n).toFixed(3)}`);
+// What is read from each source: [junctions, corners]. A change here is a change in the tool, not in the tracer.
+const READ = {
+  airplane: [14, 4], bee: [28, 0], compass: [8, 12], gear: [0, 16], house: [14, 19], key: [0, 7],
+  owl: [19, 10], rainbow: [10, 14], rocket: [8, 9], sailboat: [8, 12], umbrella: [8, 2],
+};
+
+// The best fit's figures, held where they stand, so a change that makes any of them worse fails here. A change that
+// makes one better lowers its figure. mean and max: px from the fit to the true edge; off, missed, kink, corner,
+// junction, through: findings counted; picture: the fit painted against the image (mean difference a pixel, 0..765);
+// far: pixels over 120 off.
+const HELD = {
+  airplane: { mean: 0.075, max: 0.73, off: 0, missed: 0, kink: 0, corner: 2, junction: 0, through: 1, picture: 0.243, far: 2 },
+  bee:      { mean: 0.081, max: 0.76, off: 0, missed: 0, kink: 1, corner: 0, junction: 0, through: 0, picture: 0.782, far: 18 },
+  compass:  { mean: 0.057, max: 1.17, off: 9, missed: 12, kink: 1, corner: 8, junction: 0, through: 2, picture: 6.719, far: 39 },
+  gear:     { mean: 0.052, max: 0.15, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.171, far: 0 },
+  house:    { mean: 0.043, max: 0.7, off: 0, missed: 0, kink: 0, corner: 4, junction: 0, through: 1, picture: 0.183, far: 2 },
+  key:      { mean: 0.065, max: 0.34, off: 0, missed: 0, kink: 0, corner: 1, junction: 0, through: 0, picture: 0.19, far: 4 },
+  owl:      { mean: 0.07, max: 1.39, off: 5, missed: 7, kink: 2, corner: 2, junction: 3, through: 5, picture: 0.425, far: 60 },
+  rainbow:  { mean: 0.062, max: 0.21, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.408, far: 8 },
+  rocket:   { mean: 0.062, max: 0.76, off: 0, missed: 4, kink: 1, corner: 5, junction: 0, through: 1, picture: 0.266, far: 22 },
+  sailboat: { mean: 0.04, max: 1.38, off: 2, missed: 3, kink: 4, corner: 0, junction: 0, through: 0, picture: 0.269, far: 100 },
+  umbrella: { mean: 0.069, max: 1.39, off: 2, missed: 4, kink: 2, corner: 0, junction: 0, through: 2, picture: 0.283, far: 4 },
+};
+// Room for the last digit: the figures above are rounded.
+const SLACK = { mean: 0.002, max: 0.02, picture: 0.005 };
+
+test('every source drawing is held here', () => {
+  assert.deepEqual(sources(), Object.keys(HELD).sort());
+  assert.deepEqual(Object.keys(READ).sort(), Object.keys(HELD).sort());
 });
 
-// Held where they stand, so a change that makes any of them worse fails here. A change that makes one better
-// lowers its figure.
-test('bee: best fit against the source edges', async () => {
-  const { S } = await measure('bee');
-  assert.equal(S.junctions, 28, 'junctions found in the source');
-  assert.ok(S.edge.mean <= 0.095, `mean distance from the fit to the edge ${S.edge.mean} px`);
-  assert.ok(S.edge.max <= 0.85, `largest distance from the fit to the edge ${S.edge.max} px`);
-  assert.equal(S.off.length, 0, `places the fit is off the edge: ${JSON.stringify(S.off)}`);
-  assert.equal(S.missed.length, 0, `places an edge is missed: ${JSON.stringify(S.missed)}`);
-  assert.ok(S.kink.length <= 1, `corners on smooth edges: ${JSON.stringify(S.kink)}`);
-  assert.equal(S.junction.length, 0, `junctions without a corner: ${JSON.stringify(S.junction)}`);
-  assert.equal(S.through.length, 0, `edges bent where they run through a junction: ${JSON.stringify(S.through)}`);
-});
+for (const name of Object.keys(HELD)) {
+  test(`${name}: the source SVG, painted through its map, is ${name}.png`, async () => {
+    // Mean |difference| a pixel, summed over R, G and B (0..765). Off by half a pixel it is over 2.5.
+    const P = sourcePicture(name, await loadImage(name));
+    assert.ok(P.mean < 0.8, `mean difference ${P.mean}`);
+    const T = truthOf(name);
+    assert.deepEqual([T.junctions.length, T.corners.length], READ[name], 'junctions and corners read from the source');
+  });
+
+  test(`${name}: best fit against the source`, async () => {
+    const R = await row(name), H = HELD[name];
+    for (const k of Object.keys(H)) assert.ok(R[k] <= H[k] + (SLACK[k] ?? 0), `${k} is ${R[k]}, held at ${H[k]}`);
+  });
+}

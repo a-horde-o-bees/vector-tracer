@@ -222,7 +222,7 @@ it draws the SVG with the browser's canvas, and Node has none without a dependen
 ## Tests
 
 ```
-node --test                          # everything in Node (about 3.5 minutes on 2 cores); needs no npm install
+node --test                          # everything in Node (about 4 minutes on 2 cores); needs no npm install
 node build.mjs && node build.mjs --image test/images/cat.png --out dist/cat.html && node build.mjs --image test/images/bee.png --out dist/bee.html
 python3 test/browser/ui_test.py      # the built page in headless Chrome (Python Playwright), about 11 minutes
 ```
@@ -244,8 +244,10 @@ A refit after a corner change (or a pin, which the fitter still supports though 
 fit done in a worker and the counts below best fit worked out in a worker are checked to be identical to a fresh fit
 on the page. `node tools/make_svg_fixtures.mjs` re-records the best-fit SVGs and the junctions after a deliberate change of rule. `python3 reference/make_fixtures.py`
 regenerates the fixtures (it needs numpy, OpenCV and Pillow). `tools/measure/` holds the seam and accuracy
-measurements (not part of the suite) and `truth.mjs`, which scores a trace against the drawing it was rendered from:
-the bee's source SVG is in `test/images/`, and `test/truth.test.mjs` holds the bee's best fit to where it stands. See `docs/NOTES.md` for how it all fits together.
+measurements (not part of the suite) and `truth.mjs`, which scores a trace against the drawing it was rendered from
+and against the picture itself: the bee's source SVG and ten Twemoji drawings are in `test/images/` (`SOURCES.md`
+there says where each is from; `render.mjs` draws an image from its source), and `test/truth.test.mjs` holds each
+one's best fit to where it stands. See `docs/NOTES.md` for how it all fits together.
 
 ## Layout
 

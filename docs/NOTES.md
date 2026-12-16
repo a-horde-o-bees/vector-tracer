@@ -210,8 +210,8 @@ visible edge when the colours either side differ by at least the tracer's own co
 the shapes were stacked is used, only what the picture shows. A junction is where a visible edge starts, stops, or has
 what lies beside it change: one edge ending on another, or two crossing (a wing edge crossing the abdomen's outline,
 both still seen through the wing). Every outline in the drawing is smooth (no joint turns more than 20 degrees), so the
-only true corners are at junctions. Painted through its map at 4x4 samples per pixel the drawing is within 0.53 of
-`bee.png` per pixel (0..765; half a pixel off gives over 2.5).
+only true corners are at junctions. Painted through its map (8x8 samples in every edge pixel) the drawing is within
+0.51 of `bee.png` per pixel (0..765; half a pixel off gives over 2.5).
 
 The bee's best fit, first as the tool found it (275 joints in the fit; 28 junctions in the drawing):
 
@@ -254,6 +254,75 @@ reference).
 - The antenna's middle bend is a curve in the drawing (the outside rounded at 12.6 px). The fit follows it with no
   corner, and with the largest corner rounding at 15 px or more the tool would list the corner that appears there as
   a corner on a smooth edge, giving the drawing's rounding beside it.
+
+### The picture score
+
+The tool also paints the fitted SVG and compares it with the image, pixel by pixel: the mean difference a pixel
+(0..765) and the pixels over 120 off, grouped into places. It needs no source, so `node tools/measure/truth.mjs cat`
+gives it for any image; with a source the drawing's own score is printed beside it. It answers "does the set of
+lines explain the picture" directly, where the edge figures answer "are the lines where the edges are". **It is a
+measurement only** (decided with the owner): the app does not paint and compare to choose its lines. One place still
+does, on a few pixels: `src/trace/shallow.js` shapes the two curves through a shallow crossing by the pixels within
+3 px of them. That is to be replaced when curves are fitted whole (below).
+
+### Ten more drawings
+
+The bee is one drawing with no drawn corners. `test/images/SOURCES.md` lists ten more, from Twemoji (CC-BY 4.0): flat
+colours and simple shapes, the kind of image the app is for (it is not meant for photographs or organic images).
+Each image is its drawing made by `tools/measure/render.mjs`, exact to half a percent of a pixel's coverage, so a
+perfect trace would be the source and the source's own picture score is near zero (0.03 to 0.07; the bee's 0.51 is
+its unknown drawing program). Chromium's drawing was tried first and put curved edges up to 0.16 px inside the true
+curve: the same fits measured 0.085 to 0.11 px from the edge against it and 0.05 to 0.065 against the exact image,
+so nearly half of what was being measured was the browser.
+
+For these the tool also reads the corners drawn in the source (an outline turning over 20 degrees at one point, in
+plain sight): a corner in the fit there is right, and one missing is a finding (`corner`). And a place where one
+edge only hands over to another lying along it (the rainbow's bands share their edges, drawn 0.04 px apart) is not a
+junction.
+
+`node tools/measure/truth.mjs --all`, as it stands (held by `test/truth.test.mjs`):
+
+| image | joints | mean px | max px | off | missed | kink | corner | junction | through | picture | far | source picture |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| airplane | 101 | 0.075 | 0.73 | 0 | 0 | 0 | 2 | 0 | 1 | 0.243 | 2 | 0.055 |
+| bee | 220 | 0.081 | 0.76 | 0 | 0 | 1 | 0 | 0 | 0 | 0.782 | 18 | 0.507 |
+| compass | 122 | 0.057 | 1.17 | 9 | 12 | 1 | 8 | 0 | 2 | 6.719 | 39 | 0.065 |
+| gear | 51 | 0.052 | 0.15 | 0 | 0 | 0 | 0 | 0 | 0 | 0.171 | 0 | 0.051 |
+| house | 83 | 0.043 | 0.70 | 0 | 0 | 0 | 4 | 0 | 1 | 0.183 | 2 | 0.066 |
+| key | 17 | 0.065 | 0.34 | 0 | 0 | 0 | 1 | 0 | 0 | 0.190 | 4 | 0.039 |
+| owl | 126 | 0.070 | 1.39 | 5 | 7 | 2 | 2 | 3 | 5 | 0.425 | 60 | 0.074 |
+| rainbow | 43 | 0.062 | 0.21 | 0 | 0 | 0 | 0 | 0 | 0 | 0.408 | 8 | 0.060 |
+| rocket | 83 | 0.062 | 0.76 | 0 | 4 | 1 | 5 | 0 | 1 | 0.266 | 22 | 0.061 |
+| sailboat | 52 | 0.040 | 1.38 | 2 | 3 | 4 | 0 | 0 | 0 | 0.269 | 100 | 0.027 |
+| umbrella | 70 | 0.069 | 1.39 | 2 | 4 | 2 | 0 | 0 | 2 | 0.283 | 4 | 0.031 |
+
+Along a line the fit is right everywhere: 0.04 to 0.08 px. Every finding was looked at in its overlay, and they are
+four things, each at the last few pixels before a corner or a meeting point:
+
+- **A sharp tip cut short.** Two edges closing to a point are followed until they are about 2 px apart and joined
+  there with a round end. The compass's eight spikes lose 4 px each (2.3 px the short ones), the owl's feet 3.7 px
+  and the notch between its brows over 4 px, the rocket's fins 1.9 px and its crescent 1.8 px.
+- **An edge leaving another at a shallow angle.** Each sail of the boat leaves the mast's edge along it; the white
+  wedge between them is under 2 px wide for 30 px, and the fit starts it 30 px late. The same at the umbrella's top
+  (three shapes leave one point along the same curve) and the owl's ear tufts. This is the bee's shallow crossing
+  with one curve ending instead of crossing, which `shallow.js` does not take.
+- **A hook where an edge ends on another.** The last pixel or two of the ending edge bend along the edge it meets:
+  1 to 1.4 px off and a bend of 11 to 46 degrees in the edge running through (rocket, airplane, owl, umbrella, the
+  house's chimney, the compass's needle on its hub).
+- **A drawn corner rounded.** 4 of the house's 16 window corners (0.7 px), two 70 degree corners of the airplane,
+  one step of the key, the rocket's nose.
+
+In all four the lines either side are right and the true point is where they meet when carried on; the fit follows
+the dots instead, and the dots there are blends of three colours or of a strip too thin to have a flat pixel. That is
+the case for fitting each curve whole from its clean dots and taking corners, tips and meeting points from where the
+curves intersect (not built yet).
+
+Two more things the table shows:
+
+- The compass's face is `#f5f8fa` on a white ground, 13 units from white. That is inside the colour tolerance (28),
+  so it is painted white: nothing in the edge figures, 6.7 in the picture.
+- The fit's picture score is 3 to 7 times the source's even where there is no finding (gear 0.171 against 0.051).
+  That is edges 0.05 to 0.15 px off over whole stretches, each too small for the edge figures to flag.
 
 ## Detection settings (branch `detect-settings`)
 
@@ -554,9 +623,11 @@ The browser keeps choices per image in `localStorage` under `vector-tracer:<hash
     the source drawing's, through lines have no kink (under 1 degree)
     and corners are corners (over 20 degrees), working file v3 round trip and the note for an old file
   - `workfile.test.mjs` as before
-  - `truth.test.mjs`: the bee's source drawing painted through its map is `bee.png` (so the map is right), then the
-    best fit scored against the drawing's edges (`tools/measure/truth.mjs`; see *Measured against the source
-    drawing*), each figure held where it stands
+  - `truth.test.mjs`: for the bee and the ten Twemoji drawings (`test/images/SOURCES.md`), the source drawing
+    painted through its map is the image (so the map and the reading are right) and the junctions and corners read
+    from it are as recorded, then the best fit scored against the drawing's edges and the picture
+    (`tools/measure/truth.mjs`; see *Measured against the source drawing*), each figure held where it stands
+    (about 2.5 minutes: it traces and fits all eleven)
   - `build.test.mjs`: the build is one file with nothing loaded from elsewhere, dockview's stylesheet inlined, every
     bundled library's licence notice in it, a worker with no library in it (skipped, saying why, without esbuild);
     and, without anything installed, that the command line, the worker and every Node test import no package
