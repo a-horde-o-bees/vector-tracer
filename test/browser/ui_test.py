@@ -34,7 +34,7 @@ SHOTS = '/tmp/vector-tracer-ui'
 page_url = lambda name: 'file://' + os.path.join(ROOT, 'dist', name)
 failures = []
 WING = [2, 26, 4, 5, 7]   # the left wing of the bee: region numbers in the map
-CAT_PTS = 428             # the cat at best fit (test/fixtures/cat.baseline.svg)
+CAT_PTS = 391             # the cat at best fit (test/fixtures/cat.baseline.svg)
 
 
 def check(ok, what):
@@ -601,8 +601,8 @@ async def main():
         base = open(os.path.join(ROOT, 'test/fixtures/cat.baseline.svg')).read()
         await q.click('#tab-source'); await q.wait_for_selector('#detectGroup', state='visible')   # the panel shows a moment after its tab is clicked
         check(await q.is_visible('#detectGroup') and await q.is_hidden('#d-colors') and await q.is_disabled('#dReset'), 'Detection group; no color tolerance on one ink; Reset off at the defaults')
-        vals = [await q.input_value(f'#d-{k}') for k in ('fit', 'corner', 'speck')]
-        check(vals == ['2.5', '12', '4.7'] and await q.inner_text('#dNoise') == '0.16' and await q.inner_text('#dFitPx') == '0.40', f'defaults shown ({vals}, noise {await q.inner_text("#dNoise")} px)')
+        vals = [await q.input_value(f'#d-{k}') for k in ('fit', 'rounding', 'speck')]
+        check(vals == ['2.5', '2.5', '4.7'] and await q.inner_text('#dNoise') == '0.16' and await q.inner_text('#dFitPx') == '0.40', f'defaults shown ({vals}, noise {await q.inner_text("#dNoise")} px)')
         timing = {}
         async def change(how, what):
             t0 = time.time(); await how(); await q.wait_for_timeout(50); await settled(q)
@@ -620,11 +620,11 @@ async def main():
         check(await q.evaluate('window.__svg()') == base and await q.is_disabled('#dReset'), 'Reset: the default SVG, byte for byte')
         # corner rounding
         corners = lambda: q.evaluate('window.__objs().reduce((t, o) => t + o.corners, 0)')
-        c12 = await corners(); await q.fill('#d-corner', '8'); await change(lambda: q.press('#d-corner', 'Enter'), 'corner 12 -> 8')
+        c12 = await corners(); await q.fill('#d-rounding', '0.9'); await change(lambda: q.press('#d-rounding', 'Enter'), 'rounding 2.5% -> 0.9% (8 px)')
         c8 = await corners(); svg8 = await q.evaluate('window.__svg()')
-        check(c8 < c12 and svg8 != base, f'corner rounding 8: {c8} corners (was {c12}), refitted')
-        await q.fill('#d-corner', '20'); await change(lambda: q.press('#d-corner', 'Enter'), 'corner 8 -> 20'); c20 = await corners()
-        print(f'        corners at 8 / 12 / 20 px: {c8} / {c12} / {c20}')
+        check(c8 < c12 and svg8 != base, f'corner rounding 0.9% (8 px): {c8} corners (was {c12}), refitted')
+        await q.fill('#d-rounding', '4'); await change(lambda: q.press('#d-rounding', 'Enter'), 'rounding 0.9% -> 4% (37 px)'); c20 = await corners()
+        print(f'        corners at 0.9 / 2.5 / 4 % (8 / 23 / 37 px): {c8} / {c12} / {c20}')
         await change(lambda: q.click('#dReset'), 'reset (corner)'); check(await q.evaluate('window.__svg()') == base, 'Reset: as recorded')
         # smallest shape kept: traced again
         await q.fill('#d-speck', '30'); await change(lambda: q.press('#d-speck', 'Enter'), 'smallest shape 4.7 -> 30 (trace again)')
@@ -697,7 +697,7 @@ async def main():
         await q.screenshot(path=f'{SHOTS}/bee-source-detect.png')
         await q.fill('#d-fit', '2'); await change(lambda: q.press('#d-fit', 'Enter'), 'bee fit 2.0')
         await q.fill('#d-fit', '3'); await change(lambda: q.press('#d-fit', 'Enter'), 'bee fit 3.0')
-        await q.fill('#d-corner', '20'); await change(lambda: q.press('#d-corner', 'Enter'), 'bee corner 20')
+        await q.fill('#d-rounding', '4'); await change(lambda: q.press('#d-rounding', 'Enter'), 'bee rounding 4% (20 px)')
         await q.fill('#d-colors', '120'); await change(lambda: q.press('#d-colors', 'Enter'), 'bee colors 28 -> 120 (trace again)')
         note = await q.inner_text('#detectNote'); n1 = len(await objs(q))
         check(n1 != n_obj and 'regions changed' in note, f'color tolerance 120: {n1} regions (was {n_obj}); "{note}"')

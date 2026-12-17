@@ -59,8 +59,8 @@ every shape is fitted, and you can change and export the result. Nothing is uplo
   handle directions follow the outline, or the stroke next to a straight stroke.
 - **Corners are found at bends, at any size.** A corner is a place where the outline turns a lot (35 degrees or
   more) over a short stretch while the outline on both sides of that stretch is much straighter, checked at several
-  scales (stretches of 3 to 15 px), so a tight corner and a well rounded one (up to about 12 px radius) are both
-  found, between two straight runs, a straight run and a curve, or two curves. A plain curve is not a corner: along
+  scales (stretches of 3 px and up), so a tight corner and a well rounded one (up to the largest corner rounding,
+  2.5% of the drawing's longer side) are both found, between two straight runs, a straight run and a curve, or two curves. A plain curve is not a corner: along
   a circle or a gently varying arc the sides turn as much as the stretch, the wider a rounding the straighter its
   sides must be (so the tighter ends of an oval or a squarish counter are not corners), and the round end of a
   stroke has sides that never cross. The ends of a C are a short cap with a corner at each side (4 per C).
@@ -68,8 +68,9 @@ every shape is fitted, and you can change and export the result. Nothing is uplo
   side is laid over the outline away from the corner (the straight stroke next to it, or a
   curve through the nearby samples), both are extended, and the corner sits where they cross,
   never on the traced tip, which tracing always rounds off. A radius is then fitted to the
-  rounding found between the sides; a corner starts out *sharp* if that is no more than
-  tracing alone gives a sharp corner, otherwise *rounded*. Either way the choice is yours, per
+  rounding found between the sides; a corner starts out *sharp* if that rounding lies no
+  further from a sharp corner than tracing alone rounds one off, give or take the edge noise,
+  otherwise *rounded*. Either way the choice is yours, per
   corner: sharp is one point at the crossing, rounded is two points where the rounding leaves
   the sides with the rounding as one curve between them. The point count does not decide it;
   the count only covers the rest of the outline. A straight stroke between two corners is
@@ -120,8 +121,8 @@ shows its groups side by side.
 - **Source:** in this order: *Vector Tracer file* (Open working file); *Image* (the file name and size, Open image);
   *Show* (what is drawn under the vector (none,
   original, or a light grayscale that lets the vector stand out); *Detection:* the noise floor (shown), fit tolerance
-  (2.5x the noise floor, with the px next to it: the largest miss a best fit may have), largest corner rounding (12 px:
-  wider is a curve), minimum detail (the smallest shape kept, px across; the image's own default) and, for several colors, color
+  (2.5x the noise floor, with the px next to it: the largest miss a best fit may have), largest corner rounding (2.5% of the
+  drawing's longer side: wider is a curve; a share, so the same drawing has the same corners at any size), minimum detail (the smallest shape kept, px across; the image's own default) and, for several colors, color
   tolerance (28) and Simplify (off; for photographs, with its Areas and Colors when on). Each number has − and + and
   takes typed values; Reset puts them back. A change redoes only what it needs
   (fit tolerance: a refit; corner rounding: corners found again, then a refit; the other two: a trace again), 350 ms
@@ -228,7 +229,7 @@ node cli.mjs shapes logo.png                        # noise floor and each shape
 The same modules as the page, run in Node. Export options: `--crop image|tight`, `--pad N` (percent),
 `--square`, `--title TEXT`, `--precision 0|1|2`, `--minify`, `--ids` (one named path per shape),
 `--fill COLOR` (one color for every filled shape), `--open-seams` (no seam strokes), `-o FILE`. Detection settings:
-`--fit-tolerance X`, `--corner-rounding PX`, `--smallest PX` (px across), `--color-tolerance N`; a working file's own
+`--fit-tolerance X`, `--corner-rounding PCT` (% of the drawing's longer side), `--smallest PX` (px across), `--color-tolerance N`; a working file's own
 settings (`detect`) are used unless these are given. `--stacked`
 traces a multi-color image as the old stacked shapes. A working file carries its own export options; options
 given here override them. Images: PNG only on the command line. Image export (PNG, WebP, JPG) is in the page only:

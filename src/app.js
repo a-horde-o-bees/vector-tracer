@@ -735,7 +735,7 @@ function applyDetect() {
   if (work === 'trace') { retrace({ ...want }); return; }
   let list = [], lost = 0;
   if (want.fit !== M.detect.fit) list = RM ? setRegionFit(M, want.fit) : setFit(M, want.fit);
-  if (want.corner !== M.detect.corner) { const r = RM ? setRegionCorner(M, want.corner) : setCorner(M, want.corner); list = [...new Set([...list, ...r.todo])]; lost = r.lost; }
+  if (want.rounding !== M.detect.rounding) { const r = RM ? setRegionCorner(M, want.rounding) : setCorner(M, want.rounding); list = [...new Set([...list, ...r.todo])]; lost = r.lost; }
   $('detectNote').textContent = lost ? `${lost === 1 ? 'One corner you switched has' : `${lost} corners you switched have`} no corner to go to now and ${lost === 1 ? 'was' : 'were'} reset.` : '';
   const t0 = performance.now(), my = job;
   for (const f of list) { stale(f); f.rough = false; }

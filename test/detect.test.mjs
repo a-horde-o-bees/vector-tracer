@@ -22,14 +22,15 @@ const inkMiss = M => Math.max(...M.shapes.filter(s => !s.hidden && !(s.ell && s.
 
 test('settings: defaults, clamping, what is saved, what each change needs', () => {
   const d = detectDefaults();
-  assert.deepEqual(d, { fit: 2.5, corner: 12, speck: null, colors: 28, simplify: 0, areas: null, ncolors: null });
+  assert.deepEqual(d, { fit: 2.5, rounding: 2.5, speck: null, colors: 28, simplify: 0, areas: null, ncolors: null });
   assert.deepEqual(traceOptions(d), {}); assert.equal(savedDetect(d), undefined); assert.deepEqual(readDetect(undefined), d); assert.deepEqual(readDetect({}), d);
   assert.equal(clampDetect('fit', 0.2), DETECT.fit.min); assert.equal(clampDetect('fit', 99), DETECT.fit.max); assert.equal(clampDetect('fit', 'x'), 2.5); assert.equal(clampDetect('fit', 2.04), 2);
-  assert.equal(clampDetect('corner', 12.6), 13); assert.equal(clampDetect('speck', -3), 0); assert.equal(clampDetect('colors', 1e9), DETECT.colors.max);
+  assert.equal(clampDetect('rounding', 3.26), 3.3); assert.equal(clampDetect('rounding', 40), DETECT.rounding.max); assert.equal(clampDetect('speck', -3), 0); assert.equal(clampDetect('colors', 1e9), DETECT.colors.max);
   assert.deepEqual(readDetect({ fit: '2', speck: 6, bogus: 1 }), { ...d, fit: 2, speck: 6 });
-  assert.deepEqual(savedDetect({ ...d, corner: 20 }), { corner: 20 });
-  assert.deepEqual(traceOptions({ ...d, corner: 20, speck: 3, colors: 40 }), { rmax: 20, speckArea: 9, colorTol: 40 });
-  assert.equal(detectWork(d, { ...d, fit: 3 }), 'fit'); assert.equal(detectWork(d, { ...d, fit: 3, corner: 8 }), 'corners');
+  assert.deepEqual(savedDetect({ ...d, rounding: 4 }), { rounding: 4 });
+  assert.deepEqual(readDetect({ corner: 20 }), d, 'the old setting (px) is not read as a share');
+  assert.deepEqual(traceOptions({ ...d, rounding: 4, speck: 3, colors: 40 }), { rounding: 4, speckArea: 9, colorTol: 40 });
+  assert.equal(detectWork(d, { ...d, fit: 3 }), 'fit'); assert.equal(detectWork(d, { ...d, fit: 3, rounding: 1 }), 'corners');
   assert.equal(detectWork(d, { ...d, speck: 2 }), 'trace'); assert.equal(detectWork(d, { ...d, colors: 40 }), 'trace'); assert.equal(detectWork(d, d), '');
   // simplify (for photographs) and its two numbers: nothing at all unless it is on
   assert.deepEqual(traceOptions({ ...d, areas: 30, ncolors: 6 }), {}); assert.equal(detectWork(d, { ...d, areas: 30, ncolors: 6 }), '');
@@ -50,7 +51,7 @@ test('corners carried to the same place when found again', () => {
 test('cat: fit tolerance 2 gives at least as many points, none missing by more than 2x noise (but where the rule has to raise it); the same as fitting with it from the start; back to 2.5 is as recorded', async () => {
   const D = await traceInk('cat'), M = fitInk(D, detectDefaults());
   const p25 = inkPoints(M), svg25 = svgOf(M), miss25 = inkMiss(M);
-  assert.equal(p25, 428); assert.ok(miss25 <= 2.5 * M.noise + 1e-9);
+  assert.equal(p25, 391); assert.ok(miss25 <= 2.5 * M.noise + 1e-9);
   M.shapes[1].off = 2; M.shapes[1].place(); M.shapes[11].cst = M.shapes[11].cst.map(v => !v); refit([M.shapes[11]]);   // choices that must survive
   const before = settings(M);
   refit(setFit(M, 2));
@@ -69,17 +70,19 @@ test('cat: fit tolerance 2 gives at least as many points, none missing by more t
   assert.equal(svgOf(M), svg25, 'back at the default: as recorded');
 });
 
-test('corner rounding: a larger limit finds the rounded squares\' corners; cat corners at 8, 12, 20; at 12 nothing changes', async () => {
-  const T12 = await traced('shapes'), T20 = await traced('shapes', { ...detectDefaults(), corner: 20 });
+// The largest corner rounding is a share of the drawing's longer side: the colored part of shapes.png is 261 px wide
+// (2.5%: 6.5 px; 8%: 20.9 px), the cat's ink 913 px high (0.9%: 8.2 px; 2.5%: 22.8 px; 4%: 36.5 px).
+test('corner rounding: a larger limit finds the rounded squares\' corners; cat corners at 0.9, 2.5, 4%; at 2.5% nothing changes', async () => {
+  const T12 = await traced('shapes'), T20 = await traced('shapes', { ...detectDefaults(), rounding: 8 });
   const corners = M => M.stretches.reduce((t, st) => t + (st.f.ell ? 0 : st.f.junc.length), 0);
   const M12 = createRegionModel(T12.R, 's.png'); compute(M12);
-  assert.equal(corners(M12), 0, 'at 12 px the rounded squares (radius 14 and 22) are curves');
-  const M20 = createRegionModel(T20.R, 's.png', { ...detectDefaults(), corner: 20 }); compute(M20);
+  assert.equal(corners(M12), 0, 'at 6.5 px the rounded squares (radius 14 and 22) are curves');
+  const M20 = createRegionModel(T20.R, 's.png', { ...detectDefaults(), rounding: 8 }); compute(M20);
   const sq = M20.stretches.map(st => st.f.junc.length);
-  assert.ok(sq.includes(4), `at 20 px the square of radius 14 has its 4 corners (${sq})`);
-  assert.ok(M20.stretches.flatMap(st => st.f.junc).every(j => j.r > 12 && j.r <= 20));
+  assert.ok(sq.includes(4), `at 20.9 px the square of radius 14 has its 4 corners (${sq})`);
+  assert.ok(M20.stretches.flatMap(st => st.f.junc).every(j => j.r > 12 && j.r <= 20.9));
   const D = await traceInk('cat'), n = c => { const M = createModel(D, 'c.png'); const r = setCorner(M, c); return [M.shapes.reduce((t, s) => t + s.junc.length, 0), r.todo.length]; };
-  const [c8] = n(8), [c12, ch12] = n(12), [c20] = n(20);
+  const [c8] = n(0.9), [c12, ch12] = n(2.5), [c20] = n(4);
   assert.equal(c12, 169); assert.equal(ch12, 0, 'setting the default changes nothing');   // the ear counter's tip, once lost when two runs failed to pair (prep.js junctions)
   // mirror images get the same corners: both inner ears their five (the right one's tip and notch lay just past a
   // fixed 12 px reach), and the nose only its bottom point (not the curve into its neck, found on one side only)
@@ -87,16 +90,16 @@ test('corner rounding: a larger limit finds the rounded squares\' corners; cat c
   assert.ok(c8 <= c12 && c20 >= c12, `${c8} <= ${c12} <= ${c20}`);
 });
 
-test('bee: corner rounding 20 on a fitted model is the same as tracing with it; fit tolerance too', async () => {
+test('bee: corner rounding 4% (20 px) on a fitted model is the same as tracing with it; fit tolerance too', async () => {
   const T = await traced('bee'), M = fitRegions(T.R, detectDefaults()), svg0 = svgRegions(M);
-  const r = setRegionCorner(M, 20); refit(r.todo);
+  const r = setRegionCorner(M, 4); refit(r.todo);
   assert.ok(r.todo.length > 0, 'some lines have new corners');
-  const F = fitRegions(T.R, { ...detectDefaults(), corner: 20 });
+  const F = fitRegions(T.R, { ...detectDefaults(), rounding: 4 });
   assert.equal(svgRegions(M), svgRegions(F));
-  refit(setRegionFit(M, 3)); const G = fitRegions(T.R, { ...detectDefaults(), corner: 20, fit: 3 });
+  refit(setRegionFit(M, 3)); const G = fitRegions(T.R, { ...detectDefaults(), rounding: 4, fit: 3 });
   assert.equal(svgRegions(M), svgRegions(G));
   assert.ok(objPts(M) <= objPts(F), 'a looser fit tolerance never needs more points');
-  const r2 = setRegionCorner(M, 12); refit(r2.todo); refit(setRegionFit(M, 2.5));
+  const r2 = setRegionCorner(M, 2.5); refit(r2.todo); refit(setRegionFit(M, 2.5));
   assert.equal(svgRegions(M), svg0, 'back at the defaults');
 });
 const objPts = M => M.objects.filter(o => !o.hidden && o.fill).reduce((t, o) => t + objPoints(o), 0);
@@ -140,11 +143,11 @@ test('regions sitting in a hole of another region', async () => {
 });
 
 test('working file and command line carry the settings', async () => {
-  const D = await traceInk('shapes'), M = createModel(D, 'shapes.png', { ...detectDefaults(), fit: 2, corner: 20 });
+  const D = await traceInk('shapes'), M = createModel(D, 'shapes.png', { ...detectDefaults(), fit: 2, rounding: 4 });
   const bytes = new Uint8Array(fs.readFileSync(imagePath('shapes')));
   const file = JSON.parse(JSON.stringify(workingFile(M, { name: 'shapes.png', type: 'image/png', base64: toBase64(bytes) })));
-  assert.deepEqual(file.detect, { fit: 2, corner: 20 });
-  assert.deepEqual(readDetect(readWorkingFile(file).choices.detect), { ...detectDefaults(), fit: 2, corner: 20 });
+  assert.deepEqual(file.detect, { fit: 2, rounding: 4 });
+  assert.deepEqual(readDetect(readWorkingFile(file).choices.detect), { ...detectDefaults(), fit: 2, rounding: 4 });
   assert.equal(settings(createModel(D, 'shapes.png')).detect, undefined, 'none written at the defaults');
   // the command line: from the working file, and as options (which override the file)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-')), wf = path.join(dir, 'w.json'), cli = path.join(ROOT, 'cli.mjs');

@@ -3,8 +3,9 @@
 // At their defaults every result is exactly as without them.
 //
 //   fit     - fit tolerance, x the noise floor: the largest miss a best fit may have (fit.js SETTLE). Refit only.
-//   corner  - largest corner rounding, px: a rounding wider than this is a curve, not a corner (prep.js BEND_R).
-//             Corners are found again and the outlines refitted.
+//   rounding - largest corner rounding, % of the drawing's longer side: a rounding wider than this is a curve, not a
+//             corner (prep.js ROUNDING). Corners are found again and the outlines refitted. (It was `corner`, in px:
+//             a working file's old `corner` is not read, so such a file opens at the default.)
 //   speck   - smallest shape kept, px across (the side of a square of the same area). Ink: shapes smaller than this
 //             start hidden (default: 0.003% of the ink's height squared, as before). Regions: specks smaller than
 //             this are merged into the color around them (default 6 px of area). null = the image's default. Retrace.
@@ -17,20 +18,20 @@
 //   ncolors - with simplify: how many colors the areas keep. null = the picture's own (the nearest two are made one
 //             until they are further apart than the color tolerance). Retrace.
 import { SETTLE } from './fit.js';
-import { BEND_R } from './prep.js';
+import { ROUNDING } from './prep.js';
 import { MERGE } from './trace/regions.js';
 
 export const DETECT = {
   fit: { def: SETTLE, min: 1, max: 10, step: 0.1, dec: 1 },
-  corner: { def: BEND_R, min: 1, max: 40, step: 1, dec: 0 },
+  rounding: { def: ROUNDING, min: 0.1, max: 10, step: 0.1, dec: 1 },
   speck: { def: null, min: 0, max: 100, step: 0.5, dec: 1 },
   colors: { def: MERGE, min: 2, max: 150, step: 2, dec: 0 },
   simplify: { def: 0, min: 0, max: 1, step: 1, dec: 0 },
   areas: { def: null, min: 1, max: 5000, step: 1, dec: 0 },
   ncolors: { def: null, min: 1, max: 64, step: 1, dec: 0 },
 };
-export const DETECT_KEYS = ['fit', 'corner', 'speck', 'colors', 'simplify', 'areas', 'ncolors'];
-export const detectDefaults = () => ({ fit: DETECT.fit.def, corner: DETECT.corner.def, speck: null, colors: DETECT.colors.def, simplify: 0, areas: null, ncolors: null });
+export const DETECT_KEYS = ['fit', 'rounding', 'speck', 'colors', 'simplify', 'areas', 'ncolors'];
+export const detectDefaults = () => ({ fit: DETECT.fit.def, rounding: DETECT.rounding.def, speck: null, colors: DETECT.colors.def, simplify: 0, areas: null, ncolors: null });
 
 // a value for one setting: a number, clamped and rounded to its step's decimals; NaN or absent gives the default
 export function clampDetect(k, v) {
@@ -55,7 +56,7 @@ export function savedDetect(d) {
 // the tracer's options for these settings (at the defaults: exactly the tracer's own defaults)
 export function traceOptions(d) {
   const o = {};
-  if (d.corner !== DETECT.corner.def) o.rmax = d.corner;
+  if (d.rounding !== DETECT.rounding.def) o.rounding = d.rounding;
   if (d.speck !== null && d.speck !== undefined) o.speckArea = d.speck * d.speck;
   if (d.colors !== DETECT.colors.def) o.colorTol = d.colors;
   if (d.simplify) o.simplify = { areas: d.areas ?? null, colors: d.ncolors ?? null };
@@ -66,7 +67,7 @@ export function traceOptions(d) {
 export function detectWork(from, to) {
   if (from.speck !== to.speck || from.colors !== to.colors || !!from.simplify !== !!to.simplify) return 'trace';
   if (to.simplify && (from.areas !== to.areas || from.ncolors !== to.ncolors)) return 'trace';
-  if (from.corner !== to.corner) return 'corners';
+  if (from.rounding !== to.rounding) return 'corners';
   return from.fit !== to.fit ? 'fit' : '';
 }
 

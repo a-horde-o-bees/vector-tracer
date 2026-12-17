@@ -29,7 +29,7 @@ import { partitionSteps, planarMap, UP } from './trace/planar.js';
 import { smooth as smoothImage } from './trace/smooth.js';
 import { junctionData, trace } from './trace/trace.js';
 import { analyseSteps } from './trace/regions.js';
-import { prepare, prepareOpen, junctions, shapeNoise, endDirection, resample, smooth, round2, STEP, PREP } from './prep.js';
+import { prepare, prepareOpen, junctions, shapeNoise, endDirection, resample, smooth, round2, STEP, PREP, roundingPx } from './prep.js';
 import { detectDefaults, savedDetect, mapCorners } from './detect.js';
 import { Shape } from './fit.js';
 import { OpenShape } from './fitopen.js';
@@ -477,10 +477,12 @@ function openPts(E, seq) {
   return Float64Array.from(o);
 }
 const x100 = v => rint(v * 100);
+// the largest corner rounding in px: the page's setting is a share of the drawing (prep.js roundingPx)
+const rmaxOf = M => roundingPx(M.detect.rounding, M.R.w, M.R.h);
 function makeFitter(M, st) {
   const pr = st.pr, n = pr.p.x.length, p = new Array(2 * n);
   for (let i = 0; i < n; i++) { p[2 * i] = x100(pr.p.x[i]); p[2 * i + 1] = x100(pr.p.y[i]); }
-  if (!pr.junc) pr.junc = pr.ell ? [] : junctions(pr.p, pr.corners, pr.lines, M.noise, !st.closed, PREP.bends, M.detect.corner);
+  if (!pr.junc) pr.junc = pr.ell ? [] : junctions(pr.p, pr.corners, pr.lines, M.noise, !st.closed, PREP.bends, rmaxOf(M));
   const raw = { p, c: pr.corners.slice(), cand: pr.cand.slice(), parent: -1, fill: -1, hidden: '', z: 0, ell: pr.ell, lines: pr.lines.map(l => l.slice()), j: pr.junc.map(junctionData) };
   let f;
   if (st.closed) f = new Shape(0, raw, M.noise);
@@ -683,8 +685,8 @@ export function setRegionFit(M, v) {
 // the largest corner rounding: corners found again on every line; switched corners go to the new corner at the same
 // place. Returns { todo: shown fitters whose corners changed, lost: switched corners that had nowhere to go }.
 export function setRegionCorner(M, v) {
-  M.detect.corner = v; const shown = new Set(M.stretches.map(st => st.f)), todo = []; let lost = 0;
-  for (const [key, pr] of M.prepped) pr.junc = pr.ell ? [] : junctions(pr.p, pr.corners, pr.lines, M.noise, key.startsWith('o:'), PREP.bends, v);
+  M.detect.rounding = v; const shown = new Set(M.stretches.map(st => st.f)), todo = []; let lost = 0;
+  for (const [key, pr] of M.prepped) pr.junc = pr.ell ? [] : junctions(pr.p, pr.corners, pr.lines, M.noise, key.startsWith('o:'), PREP.bends, rmaxOf(M));
   for (const f of M.fits.values()) {
     const pr = M.prepped.get(f.key); if (!pr) continue;
     const J = pr.junc.map(junctionData);

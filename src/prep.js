@@ -300,12 +300,20 @@ export function noiseFloor(outlines) {
 // several (the two corners of a short cap), so it is skipped. The wider the rounding, the straighter the sides
 // must be: past a mean radius of BEND_RS px the allowed side turn shrinks in proportion (a rounded corner between
 // nearly straight sides is still a corner; the tighter ends of an oval or a squarish counter are not), and a
-// stretch whose mean radius is over rmax px (BEND_R unless set) is part of a curve, whatever its sides do.
+// stretch whose mean radius is over rmax px is part of a curve, whatever its sides do. rmax belongs to the drawing
+// (roundingPx: a share of its size). BEND_RS stays in px: below it the sides are a few px long and their turn is
+// read no better than that, so they are allowed more (taken in proportion to rmax it gave the cat's nose a corner where
+// the bulb meets the neck on one side only).
 // Returns [{ m, s, turn, side }] sorted by m: m is where half the turn is done, s the half-length of the stretch in
 // samples, side the larger side turn as a fraction of the turn. Measured on the cat, the bee and the synthetic
 // images (docs/NOTES.md, "Corners at bends").
 const BEND_TURN = 35, BEND_SIDE = 0.35, BEND_ROOM = 0.6, BEND_RES = 2.5, BEND_SCALES = [3, 4, 6, 8, 11, 15], BEND_H = 2, BEND_RS = 3.5;
-export const BEND_R = 12;   // the default for rmax: the largest rounding (radius, px) that is still a corner (a setting in the page)
+export const BEND_R = 12;   // rmax when none is given (the tests, the reference): the largest rounding (radius, px) that is still a corner
+// The largest corner rounding as the page sets it: a share of the drawing, in % of its longer side (2.5: 10 px on a
+// 400 px picture, 12.8 on 512), so the same drawing has the same corners at any size. A limit in pixels made a 10 px
+// rounding a corner at one size and a curve at twice the size (docs/NOTES.md, "Corners by the drawing's size").
+export const ROUNDING = 2.5;
+export const roundingPx = (pct, w, h) => pct / 100 * Math.max(w, h);
 // scales for a wider rmax: a stretch must be able to hold the whole rounding of a right angle (about 1.6 rmax samples
 // each side), so larger ones are added, only when rmax is over the default (at the default nothing changes)
 const BEND_MORE = [20, 27, 36, 48, 64, 85], BEND_S = 15;   // a bend found at these wider scales may hold a straight run shorter than itself (a flat in a wide rounding)
@@ -357,6 +365,17 @@ export function bends(p, open = false, rmax = BEND_R) {
 // ---------------------------------------------------------------- corners as crossings
 const BLUNT = 1.3, SHARP = 1.3, JUNC_TURN = 25.0, JUNC_GAP = 60.0;
 const blunt = phi => Math.min(1.5, Math.max(0.5, BLUNT * Math.tan(phi / 2) ** 0.7));
+// Sharp or rounded. The reference: a rounding no wider than the picture's own blur makes (SHARP * blunt(phi) px, more
+// at a sharper tip) is a sharp corner. With bends, judged by how far the rounding lies from the sharp corner instead of
+// by its radius: a rounding of radius r cuts the corner by r (1 / sin(phi / 2) - 1), and when that is within SHARP_NOISE
+// edge noise of what the blur alone cuts, the picture cannot tell the two apart and the corner is sharp. At a shallow
+// turn the radius is hardly read at all (a 37 degree turn rounded by 4 px lies 0.24 px off the sharp corner), so it
+// grew with the size of the picture and the same corner was sharp at one size and rounded at the next.
+const SHARP_NOISE = 2;
+const isSharp = (r, phi, noise, withBends) => {
+  const r0 = SHARP * blunt(phi); if (!withBends) return r <= r0;
+  return (r - r0) * (1 / Math.sin(phi / 2) - 1) <= SHARP_NOISE * noise;
+};
 const DEG = Math.PI / 180;
 
 // one side of a corner as y = k0 + k1 x + k2 x^2 in its own frame; x grows toward the corner
@@ -580,7 +599,7 @@ export function junctions(p, cor, lns, noise, open = false, withBends = PREP.ben
     // acceptance. The reference's: the rounding takes at most half of either side, and the rounding fits a circle
     // within 1.75x noise. With bends: a corner found at a bend may take up to BEND_ROOM of the outline to the next
     // corner (a short cap between two rounded corners is mostly rounding), the fit may miss by 2.5x noise (a
-    // crescent's tip), and a rounding wider than rmax px (BEND_R, 12, unless set) is a curve, not a corner, however it was found
+    // crescent's tip), and a rounding wider than rmax px is a curve, not a corner, however it was found
     const len = Math.min(A.length, B.length);
     if (withBends ? r > rmax || t > (bendAt.has(m) ? Math.min(BEND_ROOM * Math.min(...room) * STEP, 2 * len) : 0.5 * len) || J.res > Math.max(BEND_RES * noise, 0.1 * r)
       : t > 0.5 * len || J.res > Math.max(1.75 * noise, 0.06 * r)) { retry(sp); continue; }
@@ -620,7 +639,7 @@ export function junctions(p, cor, lns, noise, open = false, withBends = PREP.ben
     const one = fitSq(qx, qy, da[0], [-db[0][0], -db[0][1]])[2] <= Math.max(0.3, 2 * noise);
     const r5 = w => [pyRound(w[0], 5), pyRound(w[1], 5)];
     out.push({ one, m: mm, x: pyRound(X[0], 2), y: pyRound(X[1], 2), u: r5(J.u), v: r5(J.v), r: pyRound(r, 2),
-      sharp: r <= SHARP * blunt(J.phi), c: c0, la: ra, lb: rb, ka: kA, kb: kB,
+      sharp: isSharp(r, J.phi, noise, withBends), c: c0, la: ra, lb: rb, ka: kA, kb: kB,
       sa: pa, da: da.map(r5), sb: pb, db: db.map(r5), zp: zp.map(q => [npRound(q[0], 2), npRound(q[1], 2)]) });
   }
   if (handed) out.sort((a, b) => a.m - b.m);

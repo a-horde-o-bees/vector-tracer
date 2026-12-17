@@ -4,7 +4,7 @@
 import { Shape } from './fit.js';
 import { EXPORT_DEFAULTS, svgText } from './svg.js';
 import { readRaster } from './raster.js';
-import { junctions, PREP } from './prep.js';
+import { junctions, PREP, roundingPx } from './prep.js';
 import { junctionData } from './trace/trace.js';
 import { detectDefaults, savedDetect, mapCorners } from './detect.js';
 
@@ -136,10 +136,10 @@ export function setFit(M, v) { M.detect.fit = v; for (const s of M.shapes) s.set
 // the new corner at the same place. Returns { todo: shapes whose corners changed (to refit), lost: switched corners
 // that had nowhere to go }.
 export function setCorner(M, v) {
-  M.detect.corner = v; const todo = []; let lost = 0;
+  M.detect.rounding = v; const todo = [], rmax = roundingPx(v, M.D.w, M.D.h); let lost = 0;
   for (const s of M.shapes) {
     if (s.ell) continue;
-    const J = junctions({ x: s.x0, y: s.y0 }, s.corners0, s.lines, M.noise, false, PREP.bends, v).map(junctionData);
+    const J = junctions({ x: s.x0, y: s.y0 }, s.corners0, s.lines, M.noise, false, PREP.bends, rmax).map(junctionData);
     if (JSON.stringify(J) === JSON.stringify(s.junc)) continue;
     const m = mapCorners(s.junc, s.cst, J, s.n); lost += m.lost;
     s.junc = J; s.raw = { ...s.raw, j: J }; s.cst = m.cst; s.cache = null; todo.push(s);   // (a new raw: the trace data is not changed)

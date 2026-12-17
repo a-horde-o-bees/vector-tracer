@@ -222,7 +222,8 @@ belong to the pixel grid (the blend at an edge is a pixel or two wide whatever t
 to the drawing (largest corner rounding 12, shortest straight run 4, speck 6, reaches of 12 to 20, the scales bends
 are looked for at) and make the same drawing come out differently at another resolution. None of them is a chunk
 boundary or a speed-up: they came with the reference as guards and tolerances. *The same drawing at several sizes*
-(below) measures what they cost, and *Meeting points read by the shape* takes out the first of them.
+(below) measures what they cost; *Meeting points read by the shape* takes out the first of them and *Corners by
+the drawing's size* those of the corner finder that showed.
 
 ## Measured against the source drawing
 
@@ -535,7 +536,7 @@ What is left at the other sizes:
   (200, 113.8 and 200, 180.8, two arcs meeting at 37 degrees; at 2x each comes out as two joints a pixel or two
   apart) and the junctions
   where a wing meets the body on one outline. These are not meeting points of the map: they are corners on a line
-  between two colors, found by the fitter's corner finder (`prep.js`), the next thing to change.
+  between two colors, found by the fitter's corner finder (`prep.js`): see *Corners by the drawing's size* below.
 - **The airplane's wing tips** at 1.5x and 2x: a rounded tip made a corner (110 degrees). Reading the corner's sides
   over their whole length fixes it, at the cost above.
 - The rocket bends a line by 33 to 60 degrees at two junctions at 1.5x and 3x (not understood yet: the map's
@@ -544,6 +545,90 @@ What is left at the other sizes:
   not yet looked at.
 - The compass now has 56 joints at every size, and at half size finds the four junctions around its needle's hub
   that it missed before (8 findings there before, none now).
+
+#### Corners by the drawing's size
+
+The corner finder (`prep.js`), measured the same way. Two of its rules made one corner come out differently by size.
+
+- **Sharp or rounded, by how far the rounding lies from the sharp corner.** A corner started out sharp when its
+  fitted rounding was no wider than the picture's blur makes at a sharp corner (`SHARP * blunt(phi)`: 0.65 to
+  1.95 px, more at a sharper tip). At a shallow turn the radius is hardly read: a 37 degree turn rounded by 4 px
+  lies 0.24 px off the sharp corner, under twice the edge noise. The owl's beak (two arcs meeting at 37 degrees,
+  (200, 113.8) and (200, 180.8)) measured 1.4 px at 1x, 3.2 at 1.5x, 4.4 at 2x and 5.2 at 3x, so it was sharp at 1x
+  and rounded above (two joints with no turn between them), and (249.8, 43.8) the same at 3x. Now (with bends) a
+  corner is sharp when how far its rounding cuts the corner, r (1 / sin(phi / 2) - 1), is within twice the edge
+  noise (`SHARP_NOISE`) of what the blur alone cuts. The blur's own allowance stays in pixels (it is the pixel
+  grid's). On the cat this calls 37 more corners sharp: the lettering's square corners (measured 2.0 to 2.5 px),
+  the frame's feet (50 degrees, 4.1 and 4.9 px) and the K's notch (41 degrees, 6.6 px), all drawn sharp in the
+  picture. Its best fit goes from 428 to 391 points and the bee's dark ink from 522 to 472, each shape still within
+  its fit tolerance (the junction and best-fit fixtures are recorded again). Against it: where the source has a
+  small rounding at a shallow turn the picture shows no more than at a sharp one, and the bee gets a corner on a
+  smooth edge at 0.75x (64 degrees), 1.5x (37 degrees) and moved (42 degrees).
+- **The largest corner rounding is a share of the drawing.** A rounding wider than 12 px was a curve. On a drawing
+  of rounded rectangles (radius 5, 8, 12 and 22 px at 1x; a scratch drawing, not kept in the repository) that found
+  16 roundings at 0.5x, 8 at 1x and none at 2x or 3x; the bee's antenna bend (12.6 px at 1x) was a corner at half
+  size only. The limit is now 2.5% of the drawing's longer side (`ROUNDING`, `roundingPx`): 8 roundings at every size
+  from 0.5x to 4x (radius up to 32 px). It is 10 px on the 400 px drawings, 12.8 on the bee (512 px) and 22.8 on the
+  cat (913 px of ink), which keeps its 169 corners. The page's setting is in % and saved as `rounding`; a working
+  file's old `corner` (px) is not read, so such a file opens at the default.
+
+Tried and not kept: `BEND_RS`, the radius past which the side test tightens (3.5 px), taken in proportion to the
+limit. It changed nothing on the measured drawings but gave the cat two corners: the soft top of an arch, and the
+nose where its bulb narrows into the neck, on the right side only (the one-sided corner taken out before). Below
+that radius the sides are a few pixels long and their turn reads no better than that, so it stays in pixels, as a
+least; above it the side test still tightens with the picture's size (a rounding between two curves could be lost
+at a large size; no drawing measured shows it).
+
+Not fixed by either: the owl's four junctions where a wing meets the head, (84.4, 145.9), (315.6, 146.4),
+(312.1, 106.7) and (87.9, 106.8). They are turns of 24 to 26 degrees between two curves, under the 35 degrees a bend
+needs (`BEND_TURN`), so they are missed at every size but the smallest. (315.6, 146.4) was found at 1x only because a
+straight run of the head's side happened to end there; above 1x that side is no longer straight within 0.3 px. That
+is an angle, not a distance, and lowering it is a question of its own.
+
+Still in pixels in the corner finder, and why: the sample spacing and smoothing (`STEP`, `SMOOTH_SIG`), the 1.5 px a
+sharp turn is read over (`corners`), how straight a straight run is and how short it may be (`LINE_TOL` 0.3,
+`LINE_MIN` 4, `LINE_EDGE`: the staircase), the noise window (`WIN`), the smallest stretches bends are looked for at
+(`BEND_SCALES`, from 1.5 px; wider ones are added up to the limit), `BEND_H`, `BEND_RS` (above) and the blur at a
+sharp corner. Some mosts remain inside `junctions()`: the gap between two straight runs taken as one corner
+(`JUNC_GAP`, 60 px, or a quarter of the outline), a curved side read over at most 30 px, the gap left before the
+sides (at most 8 px) and the samples either side of a rounding (8 px past that gap). None of them showed in the size
+table or on the rounded drawings up to 4x.
+
+Where it stands (`node tools/measure/sizes.mjs --all`):
+
+| drawing | joints at 0.5x | 0.75x | 1x | 1.5x | 2x | 3x | features | lost | never | late | moved | mirrored |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| airplane | 68 | 76 | 74 | 92 | 103 | 94 | 18 | 1 | 0 | 3 | 0 | 0 |
+| bee | 182 | 206 | 202 | 217 | 226 | 262 | 28 | 0 | 0 | 6 | 0 | 0 |
+| compass | 56 | 56 | 56 | 56 | 56 | 56 | 20 | 0 | 0 | 0 | 0 | 0 |
+| gear | 38 | 42 | 58 | 51 | 55 | 52 | 16 | 0 | 0 | 0 | 0 | 0 |
+| house | 79 | 72 | 72 | 70 | 70 | 73 | 29 | 0 | 0 | 0 | 0 | 0 |
+| key | 17 | 17 | 20 | 20 | 22 | 25 | 7 | 0 | 0 | 1 | 0 | 0 |
+| owl | 113 | 83 | 93 | 106 | 99 | 116 | 24 | 4 | 0 | 1 | 1 | 0 |
+| rainbow | 48 | 46 | 46 | 49 | 45 | 64 | 15 | 0 | 1 | 0 | 0 | 0 |
+| rocket | 64 | 71 | 76 | 83 | 74 | 73 | 19 | 0 | 0 | 0 | 0 | 0 |
+| sailboat | 35 | 37 | 34 | 36 | 36 | 41 | 18 | 1 | 0 | 0 | 0 | 0 |
+| umbrella | 53 | 49 | 55 | 69 | 71 | 73 | 8 | 0 | 0 | 0 | 0 | 0 |
+
+| drawing | 0.5x | 0.75x | 1x | 1.5x | 2x | 3x | 1x moved | 1x mirrored |
+|---|---|---|---|---|---|---|---|---|
+| airplane | 3 | 5 | 0 | 4 | 5 | 0 | 1 | 0 |
+| bee | 88 (84) | 6 (5) | 0 | 1 (0) | 0 | 0 | 1 (0) | 0 |
+| compass | 0 | 4 | 0 | 2 | 0 | 2 | 1 | 0 |
+| gear | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| house | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| key | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| owl | 10 | 1 | 3 | 4 (6) | 5 (7) | 4 (7) | 5 | 3 |
+| rainbow | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 |
+| rocket | 2 | 1 | 0 | 4 | 0 | 2 | 0 | 0 |
+| sailboat | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
+| umbrella | 2 | 0 | 0 | 4 | 0 | 0 | 1 | 0 |
+| **all** | **108** (104) | **19** (18) | **3** (3) | **19** (20) | **11** (13) | **9** (12) | **9** (8) | **3** (3) |
+
+(before in brackets). The owl lost 8 corners from one size to a larger one and now 4 (the four junctions above).
+By kind: off the edge 31, 5, 0, 4, 2, 2, moved 1; edge missed 38, 1, 0, 2, 2, 0; corner on a smooth edge 25, 5, 0, 7,
+2, 0, moved 4; bent at a junction 3, 4, 0, 2, 0, 2; drawn corner missed 4, 2, 0, 0, 0, 0; junction missed 7, 2, 3,
+4, 5, 5, moved 4. The 1x findings in *Ten more drawings* are unchanged (the bee's 1x fit has one joint more).
 
 ### Corners and tips
 
@@ -707,7 +792,7 @@ check Reset gives the recorded SVG byte for byte).
 | setting | default | where it acts | a change does |
 |---|---|---|---|
 | fit tolerance | 2.5 x noise | `Shape.settle` (was the constant `SETTLE`), sent to workers in the job | refit every outline (kept pieces reused: `table(cut)` at the new cutoff) |
-| largest corner rounding | 12 px | `bends(p, open, rmax)` and the acceptance in `junctions(..., rmax)` | corners found again (`model.js setCorner`, `regionmodel.js setRegionCorner`), refit the outlines whose corners changed |
+| largest corner rounding | 2.5% of the drawing's longer side (was 12 px; *Corners by the drawing's size*) | `bends(p, open, rmax)` and the acceptance in `junctions(..., rmax)` | corners found again (`model.js setCorner`, `regionmodel.js setRegionCorner`), refit the outlines whose corners changed |
 | minimum detail (smallest shape kept) | the image's own | ink: `trace()` option `speckArea` (px of area; default `minArea` x height², as before); regions: `traceRegions` `speckArea` (default 6 px, the specks merged into the color around them) | trace again |
 | color tolerance | 28 | `regions.js palette(..., merge)` through `partitionSteps` (regions only; the row is hidden for one ink) | trace again |
 | simplify | off | `traceImage` option `simplify: { areas, colors }` -> `partitionSteps(..., simplify)` -> `trace/simplify.js` (regions only) | trace again |

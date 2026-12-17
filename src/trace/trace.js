@@ -18,14 +18,15 @@ import { findContours, contourArea } from './contours.js';
 import { analyseSteps, layerCoverage } from './regions.js';
 import { fillPoly, pointPolygonTest } from './fill.js';
 import { rint, npRound } from '../num.js';
-import { STEP, CORNER_ANGLE, prepare, shapeNoise, junctions, PREP, BEND_R } from '../prep.js';
+import { STEP, CORNER_ANGLE, prepare, shapeNoise, junctions, PREP, ROUNDING, roundingPx } from '../prep.js';
 import { npMedian } from '../num.js';
 
 const UPSCALE = 4;
 const f32 = Math.fround;
 // minArea: shapes smaller than this x the ink's height squared start hidden, unless speckArea (px of area) is given;
-// rmax: the largest corner rounding (prep.js BEND_R). The last two are settings in the page (src/detect.js).
-export const DEFAULTS = { channel: 'auto', blur: 0.001, cornerAngle: CORNER_ANGLE, minArea: 0.00003, speckArea: null, rmax: BEND_R };
+// rounding: the largest corner rounding, % of the drawing's longer side (prep.js ROUNDING). The last two are settings in
+// the page (src/detect.js).
+export const DEFAULTS = { channel: 'auto', blur: 0.001, cornerAngle: CORNER_ANGLE, minArea: 0.00003, speckArea: null, rounding: ROUNDING };
 
 export function runSync(gen) { let r; while (!(r = gen.next()).done); return r.value; }
 
@@ -43,7 +44,7 @@ export function* trace(rgba, W, H, options = {}, pre = null) {
   const rough = [];
   for (const c of src.contours) { if (c.hidden) continue; const v = shapeNoise(c.p); if (v !== null) rough.push(v); yield; }
   src.noise = rough.length ? npMedian(rough) : 0.15;
-  for (const ct of src.contours) { ct.junc = ct.ell ? [] : junctions(ct.p, ct.corners, ct.lines, src.noise, false, PREP.bends, o.rmax); yield; }
+  for (const ct of src.contours) { ct.junc = ct.ell ? [] : junctions(ct.p, ct.corners, ct.lines, src.noise, false, PREP.bends, roundingPx(o.rounding, src.viewW, src.viewH)); yield; }
   return pageData(src);
 }
 

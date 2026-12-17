@@ -56,8 +56,8 @@
         <span class="lbl" title="How rough the edges in this image are">Noise floor</span><span class="dval"><span id="dNoise">–</span> px</span>
         <label class="lbl" for="d-fit" title="How far a best fit may miss the outline, at most. Lower gives more points">Fit tolerance</label>
         <div class="step" data-k="fit"><button class="small" data-d="-1" aria-label="Lower the fit tolerance">−</button><input type="text" inputmode="decimal" id="d-fit" autocomplete="off"><button class="small" data-d="1" aria-label="Raise the fit tolerance">+</button><span class="unit">× noise = <span id="dFitPx">–</span> px</span></div>
-        <label class="lbl" for="d-corner" title="A rounding wider than this is a curve, not a corner">Largest corner rounding</label>
-        <div class="step" data-k="corner"><button class="small" data-d="-1" aria-label="Smaller corner rounding">−</button><input type="text" inputmode="decimal" id="d-corner" autocomplete="off"><button class="small" data-d="1" aria-label="Larger corner rounding">+</button><span class="unit">px</span></div>
+        <label class="lbl" for="d-rounding" title="A rounding wider than this share of the drawing's longer side is a curve, not a corner">Largest corner rounding</label>
+        <div class="step" data-k="rounding"><button class="small" data-d="-1" aria-label="Smaller corner rounding">−</button><input type="text" inputmode="decimal" id="d-rounding" autocomplete="off"><button class="small" data-d="1" aria-label="Larger corner rounding">+</button><span class="unit">%</span></div>
         <label class="lbl" for="d-speck" id="dSpeckL" title="Shapes smaller than this start hidden">Minimum detail</label>
         <div class="step" data-k="speck"><button class="small" data-d="-1" aria-label="Keep smaller shapes">−</button><input type="text" inputmode="decimal" id="d-speck" autocomplete="off"><button class="small" data-d="1" aria-label="Keep only larger shapes">+</button><span class="unit">px across</span></div>
         <label class="lbl" for="d-colors" id="dColorsL" title="How different two colors must be to stay apart">Color tolerance</label>
