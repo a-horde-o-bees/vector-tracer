@@ -50,7 +50,7 @@ test('corners carried to the same place when found again', () => {
 test('cat: fit tolerance 2 gives at least as many points, none missing by more than 2x noise (but where the rule has to raise it); the same as fitting with it from the start; back to 2.5 is as recorded', async () => {
   const D = await traceInk('cat'), M = fitInk(D, detectDefaults());
   const p25 = inkPoints(M), svg25 = svgOf(M), miss25 = inkMiss(M);
-  assert.equal(p25, 427); assert.ok(miss25 <= 2.5 * M.noise + 1e-9);
+  assert.equal(p25, 428); assert.ok(miss25 <= 2.5 * M.noise + 1e-9);
   M.shapes[1].off = 2; M.shapes[1].place(); M.shapes[11].cst = M.shapes[11].cst.map(v => !v); refit([M.shapes[11]]);   // choices that must survive
   const before = settings(M);
   refit(setFit(M, 2));
@@ -80,7 +80,10 @@ test('corner rounding: a larger limit finds the rounded squares\' corners; cat c
   assert.ok(M20.stretches.flatMap(st => st.f.junc).every(j => j.r > 12 && j.r <= 20));
   const D = await traceInk('cat'), n = c => { const M = createModel(D, 'c.png'); const r = setCorner(M, c); return [M.shapes.reduce((t, s) => t + s.junc.length, 0), r.todo.length]; };
   const [c8] = n(8), [c12, ch12] = n(12), [c20] = n(20);
-  assert.equal(c12, 168); assert.equal(ch12, 0, 'setting the default changes nothing');   // 168: the ear counter's tip, once lost when two runs failed to pair (prep.js junctions)
+  assert.equal(c12, 169); assert.equal(ch12, 0, 'setting the default changes nothing');   // the ear counter's tip, once lost when two runs failed to pair (prep.js junctions)
+  // mirror images get the same corners: both inner ears their five (the right one's tip and notch lay just past a
+  // fixed 12 px reach), and the nose only its bottom point (not the curve into its neck, found on one side only)
+  const Mc = createModel(D, 'c.png'); assert.deepEqual([Mc.shapes[2].junc.length, Mc.shapes[3].junc.length, Mc.shapes[7].junc.length], [5, 5, 1]);
   assert.ok(c8 <= c12 && c20 >= c12, `${c8} <= ${c12} <= ${c20}`);
 });
 

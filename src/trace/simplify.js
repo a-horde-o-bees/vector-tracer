@@ -14,12 +14,14 @@
 //      going back to more areas undoes the last ones. Nothing has been fitted yet: areas are sets of pixels.
 //   5. the areas' colors are then reduced: the two nearest colors become one (their average, by area), until the
 //      asked number is left; touching areas that end with the same color are one area.
-// Left to itself (no numbers asked) it stops joining when the weakest border is as strong as the color tolerance, and
-// stops reducing colors when the nearest two are further apart than the color tolerance.
+// Left to itself (no numbers asked) it stops joining when the weakest border is six tenths as strong as the color
+// tolerance (at the full tolerance a carved pumpkin lost its teeth and the detail of its eyes), and stops reducing
+// colors when the nearest two are further apart than the color tolerance.
 import { premultiply, flatPixels, palette, label, components, MERGE } from './regions.js';
 import { smooth } from './smooth.js';
 
 export const SMOOTH = { radius: 4, passes: 4 };   // the smoothing used; its range is the color tolerance
+export const AUTO_SHARE = 0.6;                    // left to itself, joining stops when the weakest border is this share of the color tolerance
 export const MEAN_SHARE = 0.25;                   // share of the two areas' average color difference in a border's strength
 
 const dist = (a, i, b, j) => Math.hypot(a[i] - b[j], a[i + 1] - b[j + 1], a[i + 2] - b[j + 2], a[i + 3] - b[j + 3]);
@@ -74,7 +76,7 @@ export function* simplifySteps(rgba, w, h, minPx, tol = MERGE, want = {}) {
   const { pm, region, A, steps } = yield* areasOf(rgba, w, h, minPx, tol), N = w * h;
   let m = 0;
   if (want.areas != null) m = Math.min(Math.max(A - Math.round(want.areas), 0), steps.length);
-  else while (m < steps.length && steps[m].v < tol) m++;
+  else while (m < steps.length && steps[m].v < AUTO_SHARE * tol) m++;
   const par = Int32Array.from({ length: A }, (_, i) => i), find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
   for (let i = 0; i < m; i++) par[find(steps[i].b)] = find(steps[i].a);
   const id = new Int32Array(A).fill(-1); let M = 0;

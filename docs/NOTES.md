@@ -195,6 +195,35 @@ antenna is a 5.5-wide stroke bent round an arc of radius 8, so the outside of th
 12.6 px, just over the 12 px limit: a curve unless the largest corner rounding is raised (it is found at 15 px and over;
 the traced rounding measures wider than the drawn one).
 
+Mirror images with different corners (the cat). The left inner ear had five corners and the right one three; the
+nose had a corner where its left flank curves into its neck and none on the right. Two causes, both in
+`junctions()` with bends on:
+
+- The two sides of a corner are carried on past their ends to find where they cross, and the reference looks 12 px,
+  whatever the sizes. When the sides are moved back from a wide rounding (the gap grows with the rounding, to 8 px)
+  the crossing of a thin tip lies further: 12.2 px on the right ear's tip and notch, so both were dropped. On the
+  left ear straight runs were found beside the same corners and stood in for the sides (two lines cross at any
+  distance). Now the sides are carried on as far as the longer of them is long: no pixel number. A reach of the
+  shorter side's length loses a corner of a letter; 12 px plus the extra gap gives the same result as the rule used.
+- Two straight runs with a rounding between them are a corner when the rounding takes at most half of the shorter
+  run. The nose's flank (16.5 px) and a 5.5 px straight piece of its neck passed with a 36 degree turn and a 7.6 px
+  rounding; the same place on the right had no straight piece. Now such a pair is not a corner when the rounding is
+  wider than the shorter run is long, no sharp turn was found there and the bend finder saw no bend. (Without the
+  last condition three real 70 degree corners of the bee went too.)
+
+Cat 168 -> 169 corners, 427 -> 428 points; the right ear's largest miss 0.35 -> 0.29 px. Nothing else changes in
+the fixtures (shapes, bee, the bee's dark ink) or in the eleven measured drawings. Still different between the two
+sides: the right ear's two new corners are placed from curved sides read 8 px back, so their marks sit a few px
+further out than the left ear's; and the head has a corner at the left whiskers' root (220, 363) with none at the
+mirrored place.
+
+Fixed pixel distances. The corner finder and the meeting-point code hold some sixty constants in pixels. Some
+belong to the pixel grid (the blend at an edge is a pixel or two wide whatever the drawing's size); others belong
+to the drawing (largest corner rounding 12, shortest straight run 4, speck 6, reaches of 12 to 20, the scales bends
+are looked for at) and make the same drawing come out differently at another resolution. None of them is a chunk
+boundary or a speed-up: they came with the reference as guards and tolerances. There is no test yet that a drawing
+traced at two sizes gets the same corners.
+
 ## Measured against the source drawing
 
 `bee.png` is the A Horde O Bees bee (`brand/bee.svg` in the `ahordeobees.com` repository, copied to
@@ -1104,7 +1133,8 @@ the borders between bands are not borders of anything. What a real border has is
    a third is its two parts' borders with it together. Repeat to one area, recording the order.
 5. Replay the first so-many joins for the number of areas asked. The order is fixed, so the number steps both ways:
    more areas only ever divide the ones there (tested). With no number asked, joining stops when the weakest border
-   is as strong as the color tolerance.
+   is six tenths as strong as the color tolerance (`AUTO_SHARE`; at the full tolerance the pumpkin came down to 96
+   areas and lost its teeth and the detail of its eyes, which the owner found too much).
 6. Reduce the areas' colors: the two nearest become one (their average by area) until the number asked is left, or
    until the nearest two are further apart than the color tolerance. Touching areas of one color are one area.
 
@@ -1124,9 +1154,10 @@ What was tried and measured:
   backdrop and goes with it. By average color alone: bands again. The sum used (step + a quarter of the average
   difference) keeps the outline and still joins the bands.
 
-The pumpkin (600 x 903): 342 areas after smoothing (875 without); left to itself 96 areas and 17 colors, 729
-points, 13 s in Node (trace 6.6 s, fit 6 s); 30 areas and 6 colors: 398 points; unsimplified it is 14,555 points.
-In the page (headless Chrome, 2 cores) switching Simplify on takes 10 s and each step of Areas or Colors 5 to 6 s.
+The pumpkin (600 x 903): 342 areas after smoothing (875 without); left to itself 220 areas and 19 colors, 1183
+points, 15 s in Node (trace 8 s, fit 7 s); 96 areas: 729 points; 30 areas and 6 colors: 398 points; unsimplified
+it is 14,555 points. In the page (headless Chrome, 2 cores) each step of Areas or Colors takes 5 to 6 s at the
+lower counts.
 
 Not done: the page traces a photograph in full (a minute for the pumpkin) before Simplify can be switched on; it
 could offer it as soon as the first cut shows hundreds of areas. Thin lines are not kept as lines. Borders in a

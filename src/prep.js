@@ -546,7 +546,11 @@ export function junctions(p, cor, lns, noise, open = false, withBends = PREP.ben
       const A = side(ra, -1, g), B = side(rb, +1, g);
       if (A === null || B === null) { J = null; break; }
       let gA = ra >= 0 ? mod(m - runs[ra][1], n) : g, gB = rb >= 0 ? mod(runs[rb][0] - m, n) : g;
-      const cr = cross(A, B, 12.0);
+      // how far the sides are carried on past their ends to find where they cross: as far as the longer one is long
+      // (carried further than that, a side says little about where it goes). The reference looks 12 px, whatever the
+      // sizes: at a thin tip with a wide rounding the crossing lay just past that, so the corner was found on one of
+      // the cat's inner ears and not on its mirror image, where a straight run happened to stand in for the side.
+      const cr = cross(A, B, withBends ? Math.max(A.length, B.length) : 12.0);
       if (cr === null) { J = null; break; }
       const [X, xa, xb] = cr, u = A.dir(xa), bd = B.dir(xb), v = [-bd[0], -bd[1]];
       const phi = Math.acos(Math.max(-1.0, Math.min(1.0, -u[0] * v[0] + -u[1] * v[1])));
@@ -580,6 +584,10 @@ export function junctions(p, cor, lns, noise, open = false, withBends = PREP.ben
     const len = Math.min(A.length, B.length);
     if (withBends ? r > rmax || t > (bendAt.has(m) ? Math.min(BEND_ROOM * Math.min(...room) * STEP, 2 * len) : 0.5 * len) || J.res > Math.max(BEND_RES * noise, 0.1 * r)
       : t > 0.5 * len || J.res > Math.max(1.75 * noise, 0.06 * r)) { retry(sp); continue; }
+    // two straight runs with a rounding between them wider than the shorter run is long, where no sharp turn and
+    // no bend was found: a curve that happens to hold a short straight piece, not a corner (the neck under the cat's
+    // nose: a 36 degree turn with a 7.6 px rounding beside a 5.5 px run, on one side only)
+    if (withBends && ra >= 0 && rb >= 0 && c0 < 0 && !bendAt.has(m) && r > len) { retry(sp); continue; }
     const tol = Math.max(0.15, noise), k0 = Math.max(1, Math.ceil(t / STEP) - 1), k1 = Math.ceil(1.5 * t / STEP) + 2, dv = [];
     for (const [S, xc, sgn] of [[A, J.xa, -1], [B, J.xb, 1]]) {
       const on = [];

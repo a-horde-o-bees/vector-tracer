@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { IMAGES, fixture, traceImage } from './helpers.mjs';
 import { createModel, fitShape, svgOf } from '../src/model.js';
 
-const TOTAL = { shapes: 16, cat: 427, bee: 522 };
+const TOTAL = { shapes: 16, cat: 428, bee: 522 };
 for (const name of IMAGES) test(`${name}: best-fit SVG as recorded (${TOTAL[name]} points)`, async () => {
   const M = createModel(await traceImage(name), `${name}.png`);
   for (const s of M.shapes) fitShape(s);

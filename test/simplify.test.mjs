@@ -35,11 +35,14 @@ test('smoothing keeps a border and evens out the grain beside it', () => {
   const flat = new Uint8Array(n * n * 4).fill(200); assert.deepEqual([...smooth(flat, n, n)], [...flat]);     // nothing to do on a flat picture
 });
 
-test('a shaded picture: bands without the step, the three things with it', () => {
-  const P = shaded(), plain = run(traceRegions(P.rgba, P.w, P.h)), R = run(traceRegions(P.rgba, P.w, P.h, { simplify: { areas: null, colors: null } }));
+test('a shaded picture: bands without the step, fewer with it, and the three things at three areas', () => {
+  const P = shaded(), plain = run(traceRegions(P.rgba, P.w, P.h)), auto = run(traceRegions(P.rgba, P.w, P.h, { simplify: { areas: null, colors: null } }));
   assert.ok(plain.regions.length >= 8, `cut by color alone the shading comes out in bands: ${plain.regions.length} areas`);
+  // left to itself it joins the weakest borders and keeps the stronger of the ball's bands (detail, in a photograph)
+  assert.ok(auto.regions.length >= 3 && auto.regions.length < plain.regions.length, `${auto.regions.length} areas left to itself`);
+  assert.ok(auto.simplified.most > auto.simplified.areas && auto.simplified.areas >= 3);
+  const R = run(traceRegions(P.rgba, P.w, P.h, { simplify: { areas: 3, colors: null } }));
   assert.equal(R.regions.length, 3); assert.equal(R.palette.length, 3);
-  assert.ok(R.simplified.most > R.simplified.areas && R.simplified.areas === 3);
   // the ball is one area in its average color (between its lit and its dark side), the square keeps its own
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), cols = R.palette.map(rgb);
   assert.ok(cols.some(c => Math.abs(c[0] - 40) < 6 && Math.abs(c[1] - 90) < 6 && Math.abs(c[2] - 220) < 6), `the square's blue among ${R.palette}`);

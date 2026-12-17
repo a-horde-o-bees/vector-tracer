@@ -13,7 +13,7 @@
 //   simplify - 1 for a picture that is not made of flat colors (a photograph): it is smoothed and its areas are joined
 //             across weak borders before anything is fitted (trace/simplify.js). 0 (the default) leaves it out. Retrace.
 //   areas   - with simplify: how many areas to join down to. null = the picture's own (joined until the weakest
-//             border is as strong as the color tolerance). Retrace.
+//             border is six tenths as strong as the color tolerance). Retrace.
 //   ncolors - with simplify: how many colors the areas keep. null = the picture's own (the nearest two are made one
 //             until they are further apart than the color tolerance). Retrace.
 import { SETTLE } from './fit.js';

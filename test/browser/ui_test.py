@@ -34,7 +34,7 @@ SHOTS = '/tmp/vector-tracer-ui'
 page_url = lambda name: 'file://' + os.path.join(ROOT, 'dist', name)
 failures = []
 WING = [2, 26, 4, 5, 7]   # the left wing of the bee: region numbers in the map
-CAT_PTS = 427             # the cat at best fit (test/fixtures/cat.baseline.svg)
+CAT_PTS = 428             # the cat at best fit (test/fixtures/cat.baseline.svg)
 
 
 def check(ok, what):
