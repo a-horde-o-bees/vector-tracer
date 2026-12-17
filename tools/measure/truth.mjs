@@ -6,13 +6,16 @@
 // Then it scores the app's best-fit SVG against those edges:
 //   off edge   - fitted outline further than 1 px from any visible edge of the source
 //   missed     - visible source edge further than 1 px from the fitted outlines (a corner cut off, a feature lost)
-//   kink       - a corner in the fit where the source edge is smooth and no junction is near (not the point of a
-//                sliver, where the fit's line turns straight back: that is two edges meeting, judged by off/missed)
-//   corner     - a corner drawn in the source (its outline turns sharply at one point, in plain sight) that the fit
-//                has no corner at
+//   kink       - a corner in the fit (over 12 degrees) where the source edge is smooth (turns by no more than that at
+//                one point) and no junction is near (not the point of a sliver, where the fit's line turns straight
+//                back: that is two edges meeting, judged by off/missed)
+//   corner     - a corner drawn in the source (its outline turns by over 20 degrees at one point, in plain sight) that
+//                the fit has no corner at
 //   junction   - a junction the fit has no corner at
 //   through    - an edge that runs on smoothly through a junction but bends there in the fit (the fit splits it in
-//                two lines at the junction and fits each alone)
+//                two lines at the junction and fits each alone); a fitted line that runs on past the junction along
+//                it with no corner of its own there is that edge (where an edge splits in two, the corner is on the
+//                other line)
 // It also scores how well the fit explains the picture, which needs no source: the fitted SVG is painted and compared
 // with the image pixel by pixel (mean difference, and the places it is far off). With a source, the source's own
 // score is the reference: what the true drawing gets against this image (not zero, and a fit can score a little
@@ -34,6 +37,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const DEG = Math.PI / 180;
 export let OPTIONS = {};   // trace options for the app's best fit (--smooth RADIUS,RANGE,PASSES)
 export const LIMITS = { off: 1, missed: 1, kink: 12, cusp: 170, near: 2.5, through: 10, far: 120, corner: 1.5 };
+const CORNER_DEG = 20;   // a turn in the source over this is a corner the fit must find
 
 // The visible edges of the source: outline samples (every 0.1 px) with the colours either side differing by at
 // least the tracer's own colour tolerance, and the junctions where they meet.
@@ -44,7 +48,7 @@ export function truthOf(name, { step = 0.1, meta = metaOf(name) } = {}) {
   const X = similarity(meta.map), paint = painter(shapes, X, meta.background), eps = 0.2;
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const lines = [];
-  for (const sh of shapes) for (const o of outlines(sh, X, { step })) {
+  for (const sh of shapes) for (const o of outlines(sh, X, { step, turnDeg: LIMITS.kink })) {
     for (const q of o) {
       const L = paint([q.x - q.ty * eps, q.y + q.tx * eps]), R = paint([q.x + q.ty * eps, q.y - q.tx * eps]);
       q.vis = dist(L, R) >= MERGE; q.key = q.vis ? [...L, ...R].map(v => Math.round(v / 12)).join(',') : '';
@@ -96,14 +100,18 @@ export function truthOf(name, { step = 0.1, meta = metaOf(name) } = {}) {
   // Corners drawn in the source: where an outline turns at one point, with the edge seen on both sides of it. One
   // for each place (shapes that share an edge share its corners).
   // (Seen 1 px along each way: right at a sharp tip the test either side of the outline reaches past the shape.)
-  const corners = [];
+  // Every turn over LIMITS.kink is kept in `turns` (a fitted corner there is not a corner on a smooth edge); those over
+  // CORNER_DEG are the corners a fit must find.
+  const corners = [], turns = [];
   for (const o of lines) for (const c of o.corners) {
+    { const n = o.length, q = o.closed ? o[(c.k + n) % n] : o[Math.max(0, Math.min(n - 1, c.k))]; turns.push({ x: q.x, y: q.y, turn: c.turn }); }
+    if (c.turn <= CORNER_DEG) continue;
     const n = o.length, get = k => o.closed ? o[(k + n) % n] : o[Math.max(0, Math.min(n - 1, k))], q = get(c.k);
     const along = d => { for (let j = 1; j < n / 2; j++) { const r = get(c.k + d * j); if (Math.hypot(r.x - q.x, r.y - q.y) >= 1) return r; } return q; };
     if (!along(-1).vis || !along(1).vis) continue;
     if (!corners.some(d => Math.hypot(d.x - q.x, d.y - q.y) < 1)) corners.push({ x: q.x, y: q.y, turn: c.turn, name: o.name });
   }
-  return { name, lines, junctions: real, corners, step };
+  return { name, lines, junctions: real, corners, turns, step };
 }
 
 // How well a drawing explains an image: the drawing painted as the image's pixels (each the mean of 8 x 8 samples
@@ -148,18 +156,19 @@ export const hasSource = name => fs.existsSync(path.join(ROOT, 'test/images', `$
 // The fitted outlines of a traced SVG: segments in image pixels, the joints between them with their turn, and dense
 // samples along them. A filled path's subpaths only (seam strokes and the background rectangle are not outlines).
 export function fitOf(svgText, { step = 0.1 } = {}) {
-  const segs = [], joints = [], samples = [];
+  const segs = [], joints = [], samples = []; let pid = 0;
   for (const m of svgText.matchAll(/<path\b[^>]*>/g)) {
     const tag = m[0]; if (/fill="none"/.test(tag)) continue;
     for (const sub of parsePath(tag.match(/\sd="([^"]*)"/)[1])) {
+      pid++;
       sub.forEach((g, i) => {
         segs.push(g);
         const n = Math.max(2, Math.ceil(Math.hypot(g.p1[0] - g.p0[0], g.p1[1] - g.p0[1]) / step) + (g.k === 'C' ? 8 : 0));
-        for (let j = 0; j < n; j++) { const e = at(g, j / n); samples.push({ x: e.p[0], y: e.p[1] }); }
+        for (let j = 0; j < n; j++) { const e = at(g, j / n), l = Math.hypot(...e.d) || 1; samples.push({ x: e.p[0], y: e.p[1], d: [e.d[0] / l, e.d[1] / l], path: pid }); }
         if (i > 0 || sub.closed) {
           const prev = sub[(i - 1 + sub.length) % sub.length], a = at(prev, 1).d, b = at(g, 0).d;
           const turn = Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]) / DEG, la = Math.hypot(...a), lb = Math.hypot(...b);
-          joints.push({ x: g.p0[0], y: g.p0[1], turn: Math.abs(turn), back: [-a[0] / la, -a[1] / la], out: [b[0] / lb, b[1] / lb] });
+          joints.push({ x: g.p0[0], y: g.p0[1], turn: Math.abs(turn), back: [-a[0] / la, -a[1] / la], out: [b[0] / lb, b[1] / lb], path: pid });
         }
       });
     }
@@ -223,7 +232,7 @@ export function score(T, F, { width = Infinity, height = Infinity } = {}) {
   for (const j of F.joints) {
     if (j.turn <= LIMITS.kink || j.turn > LIMITS.cusp || border(j)) continue;
     if (T.junctions.some(J => Math.hypot(J.x - j.x, J.y - j.y) < J.reach)) continue;
-    if (T.corners.some(c => Math.hypot(c.x - j.x, c.y - j.y) < LIMITS.corner)) continue;
+    if (T.turns.some(c => Math.hypot(c.x - j.x, c.y - j.y) < LIMITS.corner)) continue;   // the source turns here too
     const { p } = nearTruth(j.x, j.y, 4); if (!p) continue;
     const r = radiusAt(T.lines[p.li], p.k, T.step);
     kinks.push({ x: j.x, y: j.y, v: j.turn, name: p.name, r: r === Infinity ? null : +r.toFixed(1) });
@@ -245,8 +254,13 @@ export function score(T, F, { width = Infinity, height = Infinity } = {}) {
     // A line of the source that turns at this junction (a tip touching another edge) does not run through it, though
     // a place a step along it from the tip reads as straight.
     const turns = new Set(J.members.filter(m => m.br.length === 2 && angle(m.br[0].u, m.br[1].u) < 180 - LIMITS.kink).map(m => m.li));
+    // A fitted line that runs on smoothly past the junction, along the member, with no corner of its own there, is that
+    // member running through (a line that splits off another at a junction has its corner on the other line).
+    const near = F.samples.filter(s => Math.hypot(s.x - J.x, s.y - J.y) < LIMITS.near);
+    const smooth = t => near.some(s => Math.min(angle(s.d, t), angle(s.d, [-t[0], -t[1]])) < LIMITS.through &&
+      !F.joints.some(j => j.path === s.path && j.turn > LIMITS.through && Math.hypot(j.x - s.x, j.y - s.y) < LIMITS.near));
     for (const m of J.members.filter(m => m.through && !turns.has(m.li))) {
-      if (!branches.length) continue;
+      if (!branches.length || smooth(m.t)) continue;
       const best = d => branches.reduce((b, q) => angle(q, d) < angle(b, d) ? q : b);
       const f = best(m.t), r = best([-m.t[0], -m.t[1]]);
       if (angle(f, m.t) > 45 || angle(r, [-m.t[0], -m.t[1]]) > 45) continue;

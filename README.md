@@ -57,7 +57,7 @@ every shape is fitted, and you can change and export the result. Nothing is uplo
   counts above it come from the same table, and counts below it are worked out in the background once best fit is
   shown. A piece is a straight line wherever that fits at least as well as a curve. Handle lengths are optimised;
   handle directions follow the outline, or the stroke next to a straight stroke.
-- **Corners are found at bends, at any size.** A corner is a place where the outline turns a lot (35 degrees or
+- **Corners are found at bends, at any size.** A corner is a place where the outline turns a lot (20 degrees or
   more) over a short stretch while the outline on both sides of that stretch is much straighter, checked at several
   scales (stretches of 3 px and up), so a tight corner and a well rounded one (up to the largest corner rounding,
   2.5% of the drawing's longer side) are both found, between two straight runs, a straight run and a curve, or two curves. A plain curve is not a corner: along

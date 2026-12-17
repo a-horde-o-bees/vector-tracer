@@ -323,7 +323,7 @@ junction.
 | gear | 58 | 0.039 | 0.17 | 0 | 0 | 0 | 0 | 0 | 0 | 0.133 | 0 | 0.051 |
 | house | 72 | 0.021 | 0.18 | 0 | 0 | 0 | 0 | 0 | 0 | 0.107 | 0 | 0.066 |
 | key | 20 | 0.045 | 0.33 | 0 | 0 | 0 | 0 | 0 | 0 | 0.115 | 0 | 0.039 |
-| owl | 95 | 0.062 | 0.42 | 0 | 0 | 0 | 0 | 3 | 0 | 0.339 | 33 | 0.074 |
+| owl | 89 | 0.062 | 0.42 | 0 | 0 | 0 | 0 | 0 | 0 | 0.334 | 32 | 0.074 |
 | rainbow | 46 | 0.072 | 0.25 | 0 | 0 | 0 | 0 | 0 | 0 | 0.431 | 2 | 0.06 |
 | rocket | 76 | 0.065 | 0.7 | 0 | 0 | 0 | 0 | 0 | 0 | 0.321 | 2 | 0.061 |
 | sailboat | 34 | 0.043 | 0.44 | 0 | 0 | 0 | 0 | 0 | 0 | 0.197 | 5 | 0.027 |
@@ -350,7 +350,8 @@ four are now taken from where the curves, read clear of the blend, meet: corners
 hooks and edges leaving at a shallow angle in *Hooks and slivers at meeting points* (both below). What the table
 still shows:
 
-- **owl, junction 3.** Two are where a wing's edge crosses the body's (88, 107 and its mirror image): past the
+- **owl, junction 3** (0 since *Corners by the drawing's size*: all three are corners of 24 to 26 degrees, found
+  now that a corner needs 20). Two are where a wing's edge crosses the body's (88, 107 and its mirror image): past the
   crossing the two source curves run 0.1 to 0.3 px apart for 50 px, the fit carries the sliver between them on to
   where it closes, and the tool, which does not count a sliver under 0.75 px, expects a corner at the crossing.
   The third (84.5, 146) is a concave corner of under 30 degrees between two curved edges, drawn smooth.
@@ -579,11 +580,29 @@ that radius the sides are a few pixels long and their turn reads no better than 
 least; above it the side test still tightens with the picture's size (a rounding between two curves could be lost
 at a large size; no drawing measured shows it).
 
-Not fixed by either: the owl's four junctions where a wing meets the head, (84.4, 145.9), (315.6, 146.4),
-(312.1, 106.7) and (87.9, 106.8). They are turns of 24 to 26 degrees between two curves, under the 35 degrees a bend
-needs (`BEND_TURN`), so they are missed at every size but the smallest. (315.6, 146.4) was found at 1x only because a
-straight run of the head's side happened to end there; above 1x that side is no longer straight within 0.3 px. That
-is an angle, not a distance, and lowering it is a question of its own.
+**A corner turns 20 degrees or more.** Neither change found the owl's four junctions where a wing meets the head,
+(84.4, 145.9), (315.6, 146.4), (312.1, 106.7) and (87.9, 106.8): turns of 24 to 26 degrees between two curves, under
+the 35 degrees a bend needed (`BEND_TURN`), so they were missed at every size but the smallest ((315.6, 146.4) was
+found at 1x only because a straight run of the head's side happened to end there). A corner found with bends was
+also dropped when its sides crossed at under 25 degrees (`JUNC_TURN`). Both are now 20 degrees, one number for a
+corner however it is found (the reference's pairs of straight runs and its own corners keep 25). An angle has no
+size in it; the choice is by measure: at 25 degrees (and 20 for the crossing) the owl gained a little and nothing else
+changed; at 20 the owl's findings fall to 0 at 1x and 2, 1, 1 at 1.5x, 2x, 3x, and the cat, the bee's dark ink and
+the fixtures are unchanged. Against it: at 3x the bee's left eye gets a rounded corner where its edge's curve
+tightens sharply (a knee that shows in the picture), whose ends meet their sides at 12 and 14 degrees, just over what
+counts as a corner on a smooth edge. Still missed: (84.4, 145.9) and (315.6, 146.4) at 1.5x, where the rounding
+measures 14 px (drawn rounded), and (315.6, 146.4) at 3x.
+
+Two of the junctions are where one edge splits in two (the ear's edge runs on between the face and the wing, and the
+head's edge leaves it at 25 degrees toward the background). The fit has the split right: a corner on the outer line,
+the inner one running on. The truth tool read the lines at a junction only from the fit's corners there, so it took
+the outer line's corner for the ear's edge bent by 25 degrees. It now also counts a fitted line that runs on past the
+junction along the edge with no corner of its own there (`tools/measure/truth.mjs`, *through*). And a corner of the
+fit is no longer counted on a smooth edge where the source itself turns by more than the 12 degrees that counts: the
+owl's beak meets below at 16 degrees (two curves whose handles there have no length), so the corner found there is
+right, not a kink. Source corners the fit must find are still those over 20 degrees. With the tool changed and the
+tracer as before, the figures fall by three (bee 0.5x and 0.75x, rocket 1.5x, each a corner the source does turn
+at); the tables below compare against those.
 
 Still in pixels in the corner finder, and why: the sample spacing and smoothing (`STEP`, `SMOOTH_SIG`), the 1.5 px a
 sharp turn is read over (`corners`), how straight a straight run is and how short it may be (`LINE_TOL` 0.3,
@@ -599,36 +618,38 @@ Where it stands (`node tools/measure/sizes.mjs --all`):
 | drawing | joints at 0.5x | 0.75x | 1x | 1.5x | 2x | 3x | features | lost | never | late | moved | mirrored |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | airplane | 68 | 76 | 74 | 92 | 103 | 94 | 18 | 1 | 0 | 3 | 0 | 0 |
-| bee | 182 | 206 | 202 | 217 | 226 | 262 | 28 | 0 | 0 | 6 | 0 | 0 |
+| bee | 182 | 206 | 202 | 217 | 226 | 264 | 28 | 0 | 0 | 6 | 0 | 0 |
 | compass | 56 | 56 | 56 | 56 | 56 | 56 | 20 | 0 | 0 | 0 | 0 | 0 |
 | gear | 38 | 42 | 58 | 51 | 55 | 52 | 16 | 0 | 0 | 0 | 0 | 0 |
-| house | 79 | 72 | 72 | 70 | 70 | 73 | 29 | 0 | 0 | 0 | 0 | 0 |
+| house | 79 | 72 | 72 | 70 | 70 | 74 | 29 | 0 | 0 | 0 | 0 | 0 |
 | key | 17 | 17 | 20 | 20 | 22 | 25 | 7 | 0 | 0 | 1 | 0 | 0 |
-| owl | 113 | 83 | 93 | 106 | 99 | 116 | 24 | 4 | 0 | 1 | 1 | 0 |
+| owl | 113 | 83 | 89 | 103 | 93 | 114 | 24 | 2 | 0 | 1 | 1 | 0 |
 | rainbow | 48 | 46 | 46 | 49 | 45 | 64 | 15 | 0 | 1 | 0 | 0 | 0 |
 | rocket | 64 | 71 | 76 | 83 | 74 | 73 | 19 | 0 | 0 | 0 | 0 | 0 |
-| sailboat | 35 | 37 | 34 | 36 | 36 | 41 | 18 | 1 | 0 | 0 | 0 | 0 |
+| sailboat | 35 | 38 | 34 | 36 | 36 | 41 | 18 | 1 | 0 | 0 | 0 | 0 |
 | umbrella | 53 | 49 | 55 | 69 | 71 | 73 | 8 | 0 | 0 | 0 | 0 | 0 |
 
 | drawing | 0.5x | 0.75x | 1x | 1.5x | 2x | 3x | 1x moved | 1x mirrored |
 |---|---|---|---|---|---|---|---|---|
 | airplane | 3 | 5 | 0 | 4 | 5 | 0 | 1 | 0 |
-| bee | 88 (84) | 6 (5) | 0 | 1 (0) | 0 | 0 | 1 (0) | 0 |
+| bee | 87 | 5 | 0 | 1 | 0 | 2 (0) | 1 | 0 |
 | compass | 0 | 4 | 0 | 2 | 0 | 2 | 1 | 0 |
 | gear | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | house | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | key | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| owl | 10 | 1 | 3 | 4 (6) | 5 (7) | 4 (7) | 5 | 3 |
+| owl | 10 | 0 (1) | 0 (3) | 2 (4) | 1 (5) | 1 (4) | 2 (5) | 0 (3) |
 | rainbow | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 |
-| rocket | 2 | 1 | 0 | 4 | 0 | 2 | 0 | 0 |
+| rocket | 2 | 1 | 0 | 3 | 0 | 2 | 0 | 0 |
 | sailboat | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
 | umbrella | 2 | 0 | 0 | 4 | 0 | 0 | 1 | 0 |
-| **all** | **108** (104) | **19** (18) | **3** (3) | **19** (20) | **11** (13) | **9** (12) | **9** (8) | **3** (3) |
+| **all** | **107** (107) | **17** (18) | **0** (3) | **16** (18) | **7** (11) | **8** (9) | **6** (9) | **0** (3) |
 
-(before in brackets). The owl lost 8 corners from one size to a larger one and now 4 (the four junctions above).
-By kind: off the edge 31, 5, 0, 4, 2, 2, moved 1; edge missed 38, 1, 0, 2, 2, 0; corner on a smooth edge 25, 5, 0, 7,
-2, 0, moved 4; bent at a junction 3, 4, 0, 2, 0, 2; drawn corner missed 4, 2, 0, 0, 0, 0; junction missed 7, 2, 3,
-4, 5, 5, moved 4. The 1x findings in *Ten more drawings* are unchanged (the bee's 1x fit has one joint more).
+(in brackets: the sharp rule and the rounding share alone, scored by the changed truth tool; before both, scored the
+old way, it was 104, 18, 3, 20, 13, 12, 8, 3). The 1x column is clear for the first time: every corner and junction of
+the eleven drawings is found at their own size, with no finding against the fit. By kind: off the edge 31, 5, 0, 4, 2,
+2, moved 1; edge missed 38, 1, 0, 2, 2, 0; corner on a smooth edge 24, 5, 0, 7, 2, 2, moved 4; bent at a junction 3,
+3, 0, 1, 0, 2; drawn corner missed 4, 2, 0, 0, 0, 0; junction missed 7, 1, 0, 2, 1, 2, moved 1. The owl lost 8
+corners from one size to a larger one before these changes and now 2.
 
 ### Corners and tips
 

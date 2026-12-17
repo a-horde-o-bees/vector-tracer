@@ -293,7 +293,9 @@ export function noiseFloor(outlines) {
 // Places where the outline turns a lot over a short stretch while the outline on both sides of the stretch is
 // much straighter: a corner, sharp or rounded, between two straight runs, a run and a curve, or two curves, at
 // any size. Checked at several scales (the stretch is 2s samples long, each side 2s samples): the turn across the
-// stretch must be at least BEND_TURN degrees and the turn across each side at most BEND_SIDE of it. Along a plain
+// stretch must be at least BEND_TURN degrees and the turn across each side at most BEND_SIDE of it. BEND_TURN is 20
+// (it was 35, which left the owl's wing meeting its head, two curves at 25 degrees, unfound at every size but the
+// smallest); junctions() keeps a corner found with bends when its sides cross at that turn or more. Along a plain
 // curve (a circle, a gently varying arc) the sides turn about as much as the stretch, so nothing is found; the
 // round end of a stroke is found, but its sides never cross and junctions() drops it.
 // Smaller scales are taken first; a larger stretch that overlaps a bend already found is not one bend but
@@ -307,7 +309,7 @@ export function noiseFloor(outlines) {
 // Returns [{ m, s, turn, side }] sorted by m: m is where half the turn is done, s the half-length of the stretch in
 // samples, side the larger side turn as a fraction of the turn. Measured on the cat, the bee and the synthetic
 // images (docs/NOTES.md, "Corners at bends").
-const BEND_TURN = 35, BEND_SIDE = 0.35, BEND_ROOM = 0.6, BEND_RES = 2.5, BEND_SCALES = [3, 4, 6, 8, 11, 15], BEND_H = 2, BEND_RS = 3.5;
+const BEND_TURN = 20, BEND_SIDE = 0.35, BEND_ROOM = 0.6, BEND_RES = 2.5, BEND_SCALES = [3, 4, 6, 8, 11, 15], BEND_H = 2, BEND_RS = 3.5;
 export const BEND_R = 12;   // rmax when none is given (the tests, the reference): the largest rounding (radius, px) that is still a corner
 // The largest corner rounding as the page sets it: a share of the drawing, in % of its longer side (2.5: 10 px on a
 // 400 px picture, 12.8 on 512), so the same drawing has the same corners at any size. A limit in pixels made a 10 px
@@ -573,7 +575,7 @@ export function junctions(p, cor, lns, noise, open = false, withBends = PREP.ben
       if (cr === null) { J = null; break; }
       const [X, xa, xb] = cr, u = A.dir(xa), bd = B.dir(xb), v = [-bd[0], -bd[1]];
       const phi = Math.acos(Math.max(-1.0, Math.min(1.0, -u[0] * v[0] + -u[1] * v[1])));
-      if (phi < 3 * DEG || phi > (180 - JUNC_TURN) * DEG || xa < A.x1 - 1 || xb < B.x1 - 1) { J = null; break; }
+      if (phi < 3 * DEG || phi > (180 - (withBends ? BEND_TURN : JUNC_TURN)) * DEG || xa < A.x1 - 1 || xb < B.x1 - 1) { J = null; break; }
       const Z = Math.trunc(Math.min(Math.max(gA, gB) + 16, fdiv(n, 4)));
       let m2 = -1, bdist = Infinity;
       for (let o = -Math.max(gA, 6); o <= Math.max(gB, 6); o++) { const q = mod(m + o, n), d = hypot(p.x[q] - X[0], p.y[q] - X[1]); if (d < bdist) { bdist = d; m2 = q; } }

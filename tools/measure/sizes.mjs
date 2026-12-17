@@ -44,7 +44,7 @@ function mirrorImage({ width: W, height: H, rgba }) {
 }
 // A fit of the mirrored picture, turned back.
 function mirrorFit(F, W) {
-  for (const s of F.samples) s.x = W - s.x;
+  for (const s of F.samples) { s.x = W - s.x; if (s.d) s.d = [-s.d[0], s.d[1]]; }
   for (const j of F.joints) { j.x = W - j.x; j.back = [-j.back[0], j.back[1]]; j.out = [-j.out[0], j.out[1]]; }
   return F;
 }

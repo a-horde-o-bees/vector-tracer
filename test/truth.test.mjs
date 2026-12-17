@@ -23,7 +23,7 @@ const HELD = {
   gear:     { mean: 0.039, max: 0.17, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.133, far: 0 },
   house:    { mean: 0.021, max: 0.18, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.107, far: 0 },
   key:      { mean: 0.045, max: 0.33, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.115, far: 0 },
-  owl:      { mean: 0.062, max: 0.42, off: 0, missed: 0, kink: 0, corner: 0, junction: 3, through: 0, picture: 0.339, far: 33 },
+  owl:      { mean: 0.062, max: 0.42, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.334, far: 32 },
   rainbow:  { mean: 0.072, max: 0.25, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.431, far: 2 },
   rocket:   { mean: 0.065, max: 0.7, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.321, far: 2 },
   sailboat: { mean: 0.043, max: 0.44, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.197, far: 5 },
