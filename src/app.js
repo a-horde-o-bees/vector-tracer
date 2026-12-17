@@ -70,10 +70,20 @@ async function decode(bytes, type) {
   return { w: bmp.width, h: bmp.height, rgba: g.getImageData(0, 0, bmp.width, bmp.height).data };
 }
 const MAX_PX = 4096 * 4096;
+const MANY_AREAS = 300;   // more areas of color than this and the picture is probably not flat artwork
 function showError(msg) {
-  if (M) $('workNote').textContent = msg; else { $('dropErr').hidden = false; $('dropErr').textContent = msg; }
+  hidePreview();
+  if (M) $('workNote').textContent = msg; else { $('drop').hidden = false; $('dropErr').hidden = false; $('dropErr').textContent = msg; }
   setBusy(null);
 }
+// The picture is shown as soon as it is read, faded, while it is traced: a large or busy picture takes a while, and
+// a page that shows nothing looks broken.
+function showPreview(px, name) {
+  const c = $('preview'); c.width = px.w; c.height = px.h;
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.rgba.buffer, px.rgba.byteOffset, px.rgba.length), px.w, px.h), 0, 0);
+  c.hidden = false; $('drop').hidden = true; if (!M) $('fileName').textContent = `${name} (tracing…)`;
+}
+function hidePreview() { $('preview').hidden = true; if (!M) $('fileName').textContent = 'No image open'; }
 function setBusy(text, live, stop = true) {
   $('busy').hidden = !text; if (text) $('busyText').textContent = text;
   $('liveCtl').hidden = !live; $('busyStop').hidden = !stop;
@@ -89,7 +99,7 @@ async function openImage(file, saved) {
   catch (err) { showError(`Could not read ${file.name}: ${isPNG(file.bytes) ? err.message : 'this browser cannot decode it'}.`); return; }
   if (my !== job) return;
   if (px.w * px.h > MAX_PX) { showError(`${file.name} is ${px.w} × ${px.h} pixels. Images up to 4096 × 4096 can be opened.`); return; }
-  setBusy('Tracing the image…');
+  setBusy('Tracing the image…', false, false); showPreview(px, file.name);
   // the detection settings: from the working file, or kept in the browser for this image, or the defaults
   const hash = pixelHash(px.rgba, px.w, px.h);
   let kept = null; if (!saved) { try { kept = JSON.parse(localStorage.getItem(`vector-tracer:${hash}`) || localStorage.getItem(`vector-tracer:r:${hash}`) || 'null'); } catch (e) {} }
@@ -101,8 +111,8 @@ async function openImage(file, saved) {
     let r; const t = performance.now();
     try { do r = gen.next(); while (!r.done && performance.now() - t < 30); }
     catch (err) { showError(`Could not trace ${file.name}: ${err.message === 'no ink found' ? 'it looks empty' : err.message}.`); return; }
-    if (!r.done) { setTimeout(step, 0); return; }
-    window.__timing.trace = Math.round(performance.now() - t0);
+    if (!r.done) { const s = Math.floor((performance.now() - t0) / 1000); if (s >= 2) $('busyText').textContent = `Tracing the image… ${s} s`; setTimeout(step, 0); return; }
+    window.__timing.trace = Math.round(performance.now() - t0); $('preview').hidden = true;
     img = { ...file, w: px.w, h: px.h, hash, rgba: px.rgba };
     start(r.value, saved, detect);
   };
@@ -156,6 +166,8 @@ function start(T, saved, detect, old = null) {
     }
   }
   note = [note, pinNote(pinsIn(saved))].filter(Boolean).join(' ');
+  // a photograph or a textured picture comes out as hundreds of small areas: say what the tool is for and what helps
+  if (RM && !old && M.R.regions.length > MANY_AREAS) note = [note, `This picture has ${M.R.regions.length} areas of color, which is what a photograph or a textured picture gives. ${APP_NAME} is made for artwork in flat colors. A higher Color tolerance (below) joins similar colors.`].filter(Boolean).join(' ');
   const D = M.D;
   targets = new Set([ALL]); sel = null; selLine = null;
   if (old) {   // keep what was selected, where it is still there

@@ -15,6 +15,7 @@ const f32 = Math.fround;
 export const UNIFORM = 12;
 export const MERGE = 28.0;
 export const MAX_COLORS = 16;
+export const NOISY = 0.05;     // share of the plainly one-colored area failing the 3x3 test, above which a picture is noisy
 
 // premultiplied RGBA as float32 (rgb * a / 255, a), and the "flat" pixels
 export function premultiply(rgba, w, h) {
@@ -58,11 +59,19 @@ export function palette(pm, core, w, h, merge = MERGE) {
       const e = cols[i]; cols[i] = e.map((v, q) => (v * wts[i] + c[q] * counts[j]) / (wts[i] + counts[j])); wts[i] += counts[j]; merged = true; break; }
     if (!merged && cols.length < MAX_COLORS) { cols.push(c); wts.push(counts[j]); }
   }
+  // a picture whose few flat pixels give no color at all (noise everywhere) is read from every pixel instead
+  if (!cols.length && idx.length < N) return palette(pm, new Uint8Array(N), w, h, merge);
   return cols;
 }
 
 // per pixel: color index, the neighbouring color it blends toward (-1 if none), blend fraction t in [0, 0.5]
-export function label(pm, core, cols, w, h) {
+// A pixel that is not flat is a blend of the flat colors near it (those with a flat pixel within 3 px) and takes the
+// nearest of those, so a blend of two colors is never given a third that happens to lie between them.
+// soft (the regions model sets it; the stacked path and the reference do not have it): a pixel also counts as flat
+// when it and its eight neighbours are all the same color to within `merge`. In a soft or noisy picture (a JPEG) a
+// stripe a few px wide has no pixel as even as UNIFORM asks, so only the color beside it had a flat pixel near and
+// stretches of the stripe took that color: a thin white stripe between black ones came out with black bulges.
+export function label(pm, core, cols, w, h, soft = false, merge = MERGE) {
   const N = w * h, K = cols.length, d = new Float64Array(N * K), lab0 = new Int32Array(N);
   for (let i = 0; i < N; i++) {
     let best = Infinity, bk = 0;
@@ -72,9 +81,23 @@ export function label(pm, core, cols, w, h) {
     }
     lab0[i] = bk;
   }
-  const near = new Uint8Array(N * K), m = new Uint8Array(N);
+  const near = new Uint8Array(N * K), m = new Uint8Array(N), flat = new Uint8Array(core);
+  if (soft) {
+    // A picture with compression noise or a soft focus fails the 3x3 test inside its flat areas, so its thin
+    // shapes have no flat pixel at all and would be given to the color beside them. Such a picture is told
+    // by how much of its plainly one-colored area (a pixel and its eight neighbours all within `merge` of the
+    // same color) fails the test; in it, any 2x2 block of one color counts as flat. A clean drawing is under
+    // the limit and is labelled exactly as before.
+    const own = new Uint8Array(N); for (let i = 0; i < N; i++) own[i] = d[i * K + lab0[i]] <= merge ? 1 : 0;
+    let plain = 0, failed = 0;
+    for (let y = 1; y + 1 < h; y++) for (let x = 1; x + 1 < w; x++) { const i = y * w + x, k = lab0[i]; let all = own[i];
+      for (let dy = -1; dy <= 1 && all; dy++) for (let dx = -1; dx <= 1; dx++) { const j = i + dy * w + dx; if (!own[j] || lab0[j] !== k) { all = 0; break; } }
+      if (all) { plain++; if (!core[i]) failed++; } }
+    if (failed > NOISY * plain) for (let y = 0; y + 1 < h; y++) for (let x = 0; x + 1 < w; x++) { const i = y * w + x, k = lab0[i];
+      if (own[i] && own[i + 1] && own[i + w] && own[i + w + 1] && lab0[i + 1] === k && lab0[i + w] === k && lab0[i + w + 1] === k) flat[i] = flat[i + 1] = flat[i + w] = flat[i + w + 1] = 1; }
+  }
   for (let k = 0; k < K; k++) {
-    for (let i = 0; i < N; i++) m[i] = lab0[i] === k && core[i] ? 1 : 0;
+    for (let i = 0; i < N; i++) m[i] = lab0[i] === k && flat[i] ? 1 : 0;
     const dm = dilateRect(m, w, h, 3);
     for (let i = 0; i < N; i++) near[i * K + k] = dm[i];
   }
@@ -82,7 +105,7 @@ export function label(pm, core, cols, w, h) {
   for (let i = 0; i < N; i++) {
     let has = false, bn = Infinity, bk = 0;
     for (let k = 0; k < K; k++) if (near[i * K + k]) { has = true; const v = d[i * K + k]; if (v < bn) { bn = v; bk = k; } }
-    const l = core[i] || !has ? lab0[i] : bk; lab[i] = l;
+    const l = flat[i] || !has ? lab0[i] : bk; lab[i] = l;
     let b2 = Infinity, s = -1;
     for (let k = 0; k < K; k++) { if (k === l || !near[i * K + k]) continue; const v = d[i * K + k]; if (v < b2) { b2 = v; s = k; } }
     sec[i] = s;

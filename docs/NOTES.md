@@ -778,6 +778,10 @@ The browser keeps choices per image in `localStorage` under `vector-tracer:<hash
     edge's parts carry the corner and the direction they leave it in
   - `departures.test.mjs`: slivers between edges that leave a meeting point close together are carried on to where
     they close (the sailboat's sails on its mast, the umbrella's band under its pole, the owl's ear tufts)
+  - `soft.test.mjs`: pictures with compression noise (black rings on white with a fixed noise beside every edge,
+    made in the test): every ring 3 px wide is found in its own color, 4 px rings trace without the tip-reading
+    error, a clean drawing is labelled the same with the noise test as without, and a picture with almost no flat
+    pixel still gets its colors
   - `regions.test.mjs`: the regions model on the bee and `split`, `three`, `stripe`, `hole` (made by drawing at 8x
     and box-filtering down): shared lines identical (reversed) in both neighbours' exported path data, every
     outline closed, joining the split disc gives the circle, each stripe edge crosses a bee wing's outline at one
@@ -1027,6 +1031,59 @@ fitting), the blur 5%, the dynamic programme about 0.6%, refinement about 0.6%. 
 28%, `reparam` 23%, `gen` 12% (63%; about 8.4 s), the blur 8%. Piece fits still dominate: the table now fits only
 pieces up to 3x the tolerance, but each one still runs six reparameterisation passes and the 48-point back-distance
 check.
+
+### Pictures that are not clean drawings
+
+The app is for artwork in flat colors. Three pictures from the owner that are not quite that (a photograph of a
+carved pumpkin, 600 x 903; a black and white twisting spiral saved as a 429 x 400 JPEG; a photograph of a cut-out
+pattern, 236 x 472 JPEG) showed four faults, none particular to photographs:
+
+- **Time in the one-piece step** (`partitionSteps`, `src/trace/planar.js`). Each region is kept in one piece on the
+  4x map; the step looked for connected pieces over the whole map once per region, so its time was regions x pixels.
+  It now works inside each region's own box (grown as pieces are handed to neighbours) and gives the same map, byte
+  for byte (`planar.test.mjs`). The pumpkin (about 900 regions) traced in 226 s in Node before and 11 s after; the
+  cut-out pattern 24 s and 6 s. The readings at shallow meeting points (`shallow.js`) look at the first 64 dots of a
+  line before reading all of it, and remember each line end's side until the map changes.
+- **A piece cut off on the 4x map was given to the color beside it.** That is right for a crumb. A piece of the
+  smallest-shape size or more (6 source px by default) is now a region of its own, of the same color. The spiral's
+  stripes pinch to under a pixel in four places; a stripe cut there used to lose its larger part to the stripe
+  beside it, so whole rings came out in the wrong color (this was so on `main` too). None of the eleven test
+  drawings has such a piece: their figures did not change.
+- **A thin shape with no flat pixel was labelled as the color beside it** (`label`, `src/trace/regions.js`). A
+  pixel that fails the flatness test (3x3 spread under 12) takes the nearest of the colors with a flat pixel within
+  3 px. In a JPEG the noise beside every edge fails the test well into a shape, so a stripe 4 or 5 px wide can have
+  no flat pixel at all, and a plainly white pixel was labelled black: the wobbles and breaks in the spiral. A noisy
+  picture is told by how much of its plainly one-colored area (a pixel and its eight neighbours all within the
+  color tolerance of the same color) fails the flatness test: 0.04% to 1.8% in the seventeen test images, 6.5% in
+  the pumpkin, 19% in the spiral, 80% in the cut-out pattern; the limit is 5% (`NOISY`). In a noisy picture any 2x2
+  block of one color counts as flat. A clean drawing is labelled exactly as before (`soft.test.mjs`). Also, when
+  the few flat pixels give no color at all, the colors are read from every pixel.
+  - Two rules without the noise test were measured on the eleven drawings first and not kept. "A pixel that is not
+    a mix of two colors near it keeps its own nearest color": compass mean 0.04 to 0.226 px with 5 points off,
+    umbrella, owl, sailboat and bee worse, 17 tests failing. The 2x2 rule for every picture: compass 0.224 with 3
+    off and 2 missed, umbrella 2 kinks, owl and airplane worse (bee and sailboat a little better). The cause is the
+    ends of thin shapes: a needle's last pure pixels and a 2 px tick mark gain a label they did not have, and the
+    tip reading (`tips.js`) is set for the labels as they were. A clean ring 3 px wide still breaks where it has no
+    flat pixel (20 areas for 14 in a synthetic picture); making the 2x2 rule general would mend that and needs the
+    tip reading looked at again.
+  - What is left in the spiral: at the four pinches its stripes are 1 to 2 px wide and blurred into each other in
+    the source, and the trace breaks them into stubs there.
+- **An error in the tip reading** (`tipRead`, `src/trace/tips.js`): a read that was still a pixel wide at its far
+  end indexed past the end of its stations ("Cannot read properties of undefined (reading 'w')"). It now gives no
+  tip. The noisy 4 px rings in `soft.test.mjs` fail this way on the earlier code.
+
+In the page (`openImage`, `src/app.js`) the picture is drawn on a canvas over the stage as soon as it is read, faded,
+with the seconds counted in the busy note, and removed when the trace is in: before, nothing but a small note
+showed until the trace ended, so a slow picture looked broken. The tracer yields before and after the shallow
+readings and after the corner pass so the page keeps answering. A result with more than 300 areas gets a note in
+the Source tab saying that this is what a photograph gives and that a higher Color tolerance joins colors. Headless
+Chrome, 2 cores, opening to settled: spiral 9 s, cut-out pattern 7 s, pumpkin 59 s (longest pause 1.9 s); the
+pumpkin comes out as 875 ragged areas and 14,555 points, which is what its smooth shading is in flat colors.
+
+An experiment for photographs, not built (Pillow, outside the app): three passes of a 7 px median, median cut to 8
+colors, then the commonest color in each 9 px neighbourhood twice. The pumpkin then traces to 55 areas (37 with 5
+colors) in 4 s. The median blurs fine detail (the eyes and teeth go); a bilateral or mean-shift filter keeps
+borders sharper and would be the one to try.
 
 ### Limits and choices worth knowing
 

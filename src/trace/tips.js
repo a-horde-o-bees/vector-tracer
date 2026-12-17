@@ -99,6 +99,7 @@ export function tipRead(O, a, len, cA, cB, img, base = null) {
   for (const q of S) q.c = q.w > 1e-6 ? q.c / q.w : 0;
   // from the point back: the stations under 1 px wide, then those the straight fall is read from
   let i1 = S.length; while (i1 > 0 && S[i1 - 1].w < 1) i1--;
+  if (i1 === S.length) return null;   // still a pixel wide at the far end: no point within reach
   let i0 = i1; while (i0 > 0 && S[i0 - 1].w <= TIP_W && S[i0 - 1].w >= S[i0].w - 0.05) i0--;
   if (i1 === S.length || i1 - i0 < TIP_RUN) return null;
   for (let i = i0; i < S.length; i++) if (S[i].off > TIP_OFF) return null;

@@ -41,6 +41,8 @@ input, select, option, textarea { font-size: var(--fs-m); }   /* form controls o
 .parked { display: none !important; }
 .stage.dragging { cursor: grabbing; }
 canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* the picture just opened, shown while it is traced */
+canvas.preview { position: absolute; left: 24px; top: 56px; width: calc(100% - 48px); height: calc(100% - 80px); object-fit: contain; opacity: 0.55; pointer-events: none; background: var(--surface-1); }
 .zoomctl { position: absolute; right: 10px; top: 10px; display: flex; gap: 4px; }
 .busy { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); max-width: calc(100% - 140px); background: var(--surface-1); border: 1px solid var(--border); padding: 4px 6px 4px 12px; border-radius: 99px; font-size: var(--fs-m); color: var(--text-secondary); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; }
 .busy .live { display: inline-flex; gap: 4px; align-items: center; }

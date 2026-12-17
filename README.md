@@ -31,6 +31,10 @@ every shape is fitted, and you can change and export the result. Nothing is uplo
   The same reading carries a sliver between two edges that leave a meeting point close together (a sail beside a
   mast) on to where it really closes, and a line that ends on another is laid along its own curve up to the meeting
   point, not along the hook the blend draws.
+- **Made for flat colors, and says so.** A picture saved with lossy compression (a JPEG of a logo) has noise beside
+  every edge; it is recognised and its thin shapes keep their own color. A photograph still opens, but its smooth
+  shading comes out as hundreds of ragged areas, and the Source tab then says what the tool is for and that a
+  higher Color tolerance joins similar colors.
 - **Joining makes your own shapes.** Pick regions that touch and join them: the new shape is their outline
   together, without the lines between them. The regions stay (hidden, to start with) and can go into other shapes
   too; your shapes can overlap and you decide how they stack. What is fitted follows what is shown: a meeting
@@ -93,7 +97,8 @@ every shape is fitted, and you can change and export the result. Nothing is uplo
 
 Open `dist/index.html` (from disk or any web host), then open an image or drop one on the page.
 PNG works best and is decoded exactly; anything else the browser can read (JPEG, WebP, GIF...) also
-works. The image is traced (a few seconds), then shapes are fitted in the background, in Web Workers on up to
+works. The image is shown, faded, as soon as it is read, while it is traced (a few seconds; the seconds are
+counted for a picture that takes longer), then shapes are fitted in the background, in Web Workers on up to
 four cores (or on the page if workers are not available), with a progress line, a time estimate, "show it live"
 and a Stop button. Explanations live in the guide (`guide.html`, the Guide button in the header); the page itself
 keeps to controls and short tooltips.
@@ -245,6 +250,8 @@ synthetic images (`split`, `three`, `stripe`, `hole`): shared lines identical on
 meeting points dissolving when regions are joined, lines running smoothly through meeting points, working files.
 Drawn corners and thin tips are checked against the source drawings' own points (`tips.test.mjs`), and so are the
 meeting points of edges that leave one another at a shallow angle (`departures.test.mjs`).
+Pictures with compression noise are checked on rings drawn in the test (`soft.test.mjs`): thin rings keep their
+color, and a clean drawing is labelled exactly as it is without the noise test.
 A refit after a corner change (or a pin, which the fitter still supports though the page no longer offers it), a
 fit done in a worker and the counts below best fit worked out in a worker are checked to be identical to a fresh fit
 on the page. `node tools/make_svg_fixtures.mjs` re-records the best-fit SVGs and the junctions after a deliberate change of rule. `python3 reference/make_fixtures.py`

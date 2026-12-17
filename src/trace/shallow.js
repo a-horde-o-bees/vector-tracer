@@ -35,6 +35,7 @@ export const LENS_MIN_PX = 0.5;   // a lens is at least this wide at its widest
 export const DEPART_MIN = 3;      // a strip at one end of a line is taken up when it can be read this far (px) from the meeting point
 export const RISE = 0.1;           // ... and is read for as long as it keeps narrowing: to before it is this much (px) wider than it has been
 export const CLOSE_NEAR = 4;      // a strip that stays open is run on to the far meeting point when its edges meet within this (px) of it
+export const PRE = 64;             // dots of a line read first, to tell cheaply that it has no strip
 export const NEAR_PX = 3;         // the two curves are fitted and crossed within this of the gap between their dots
 const LONG = 100, DEG = Math.PI / 180;
 const elen = p => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return s; };
@@ -81,7 +82,9 @@ export function resolveShallow(edges, vertices, members, regs, cols, img) {
   };
   // how shallow each end is, and where each of its two lines' own dots are clean: from where the other line is
   // WEDGE_PX away (nearer the tip the wedge has no flat pixel and its two edges are drawn toward each other)
-  const open = (l, r, v) => { const a = outward(vertices[v], strand(l, v), [], LONG), b = outward(vertices[v], strand(r, v), [], LONG), fa = sideFit(a, cleanFrom(a)), fb = sideFit(b, cleanFrom(b)); if (!fa || !fb) return null;
+  const sideMemo = new Map();   // each line end's side and its fit, kept until the map next changes
+  const sideOf = (x, v) => { const key = x[0] * 2 + (x[1] ? 1 : 0); let q = sideMemo.get(key); if (!q) { const a = outward(vertices[v], strand(x, v), [], LONG); q = { a, f: sideFit(a, cleanFrom(a)) }; sideMemo.set(key, q); } return q; };
+  const open = (l, r, v) => { const A = sideOf(l, v), B = sideOf(r, v), a = A.a, b = B.a, fa = A.f, fb = B.f; if (!fa || !fb) return null;
     const t = Math.acos(Math.max(-1, Math.min(1, fa.T[0] * fb.T[0] + fa.T[1] * fb.T[1]))) / DEG; if (t > SHALLOW_DEG) return null;
     const wide = (s, o) => { for (const [u, x, y] of s) { if (u > WEDGE_MAX) break; let d = Infinity; for (const q of o) { const e = Math.hypot(q[1] - x, q[2] - y); if (e < d) d = e; } if (d >= WEDGE_PX) return u; } return WEDGE_MAX; };
     const side = (x, s, o) => { const skip = Math.max(cleanFrom(s), wide(s, o)), pts = ptsFrom(x), own = []; let d = 0;
@@ -122,7 +125,7 @@ export function resolveShallow(edges, vertices, members, regs, cols, img) {
       setFrom(e1.l, relay(s1.l, w1('b'), A, ua, -1, p)); setFrom(e2.r, relay(s2.r, w2('a'), A, ua, 1, p));
       setFrom(e1.r, relay(s1.r, w1('a'), B, ub, -1, p)); setFrom(e2.l, relay(s2.l, w2('b'), B, ub, 1, p));
       for (const x of o2) { const e = edges[x[0]]; if (x[1]) e.a = V1; else e.b = V1; }
-      vertices[V1] = p; members[V1] = [p]; endsAt[V1] = [...o1, ...o2]; endsAt[V2] = []; deadV.add(V2); dead.add(k); n++;
+      vertices[V1] = p; members[V1] = [p]; endsAt[V1] = [...o1, ...o2]; endsAt[V2] = []; deadV.add(V2); dead.add(k); n++; sideMemo.clear();
       made.push([V1, [[ref(e1.l), ref(e2.r), dirAt(A, ua)], [ref(e1.r), ref(e2.l), dirAt(B, ub)]]]);
       continue;
     }
@@ -163,7 +166,7 @@ export function resolveShallow(edges, vertices, members, regs, cols, img) {
     const ka = edges.length; edges.push({ id: nextId++, a: V1, b: V2, pts: flat(pa), left: id, right: R, len: elen(pa) });
     const kb = edges.length; edges.push({ id: nextId++, a: V1, b: V2, pts: flat(pb), left: L, right: id, len: elen(pb) });
     vertices[V1] = X1.p; vertices[V2] = X2.p; members[V1] = [X1.p]; members[V2] = [X2.p];
-    endsAt[V1] = [...o1, [ka, true], [kb, true]]; endsAt[V2] = [...o2, [ka, false], [kb, false]]; dead.add(k); n++;
+    endsAt[V1] = [...o1, [ka, true], [kb, true]]; endsAt[V2] = [...o2, [ka, false], [kb, false]]; dead.add(k); n++; sideMemo.clear();
     made.push([V1, [[ref(e1.l), [edges[ka], true], dirAt(X1.A, X1.ua)], [ref(e1.r), [edges[kb], true], dirAt(X1.B, X1.ub)]]]);
     made.push([V2, [[[edges[ka], false], ref(e2.l), dirAt(X2.A, X2.ua)], [[edges[kb], false], ref(e2.r), dirAt(X2.B, X2.ub)]]]);
   }
@@ -190,19 +193,31 @@ export function resolveShallow(edges, vertices, members, regs, cols, img) {
     const k = mx[0], m = edges[k]; if (deadV.has(v) || endsAt[v].length < 3 || dead.has(k) || m.a === m.b || m.len < DEPART_MIN + SKIP) return null;
     const L = mx[1] ? m.left : m.right, R = mx[1] ? m.right : m.left; if (L < 0 || R < 0) return null;   // walking from v: L on the left
     const o = endsAt[v].filter(x => x[0] !== k); if (o.some(x => edges[x[0]].a === edges[x[0]].b || dead.has(x[0]))) return null;
-    let best = null;
-    for (const e of sides(o, L, R)) {
-      const sd = open(e.l || e.by, e.r || e.by, v); if (!sd || (e.l && sd.l.own.length < 2) || (e.r && sd.r.own.length < 2)) continue;
-      const line = ptsFrom(mx), nl = line.length, E = stripEdges(line, cols[regs[L].color], cols[regs[e.w].color], cols[regs[R].color], img);
-      // read from the first station clear of whatever else is at the meeting point (within SKIP px), while it is open
-      // and keeps narrowing: where it widens again, something else has come in beside it
-      let i0 = 0; for (let d = 0; i0 < nl && E[i0].off > OFF_MAX; i0++) { if (i0) d += Math.hypot(line[i0][0] - line[i0 - 1][0], line[i0][1] - line[i0 - 1][1]); if (d > SKIP) break; }
-      if (i0 >= nl || E[i0].off > OFF_MAX) continue;
-      let i1 = i0 - 1, lo = Infinity, iLo = -1, shut = false;
-      while (i1 + 1 < nl) { const g = E[i1 + 1]; if (g.off > OFF_MAX) break; if (g.w < W_END) { shut = true; break; } if (g.w < lo) { lo = g.w; iLo = i1 + 1; } else if (g.w > lo + RISE) break; i1++; }
+    // the strip as read along a line's stations up to `upto`: where the reading starts and ends, whether the strip shut,
+    // how far it ran, and whether the reading ended before `upto` (so more of the line would not change it).
+    // It is read from the first station clear of whatever else is at the meeting point (within SKIP px), while it is
+    // open and keeps narrowing: where it widens again, something else has come in beside it
+    const walk = (line, E, upto) => {
+      let i0 = 0; for (let d = 0; i0 < upto && E[i0].off > OFF_MAX; i0++) { if (i0) d += Math.hypot(line[i0][0] - line[i0 - 1][0], line[i0][1] - line[i0 - 1][1]); if (d > SKIP) break; }
+      if (i0 >= upto) return { over: false }; if (E[i0].off > OFF_MAX) return { over: true, i1: -1 };
+      let i1 = i0 - 1, lo = Infinity, iLo = -1, shut = false, over = false;
+      while (i1 + 1 < upto) { const g = E[i1 + 1]; if (g.off > OFF_MAX) { over = true; break; } if (g.w < W_END) { shut = over = true; break; } if (g.w < lo) { lo = g.w; iLo = i1 + 1; } else if (g.w > lo + RISE) { over = true; break; } i1++; }
       if (!shut) i1 = iLo;
-      if (i1 < i0) continue;
       let run = 0; for (let i = 1; i <= i1; i++) run += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+      return { over, i0, i1, shut, run };
+    };
+    const line = ptsFrom(mx), nl = line.length; let best = null;
+    for (const e of sides(o, L, R)) {
+      const cL = cols[regs[L].color], cW = cols[regs[e.w].color], cR = cols[regs[R].color];
+      // most meeting points have no strip: the start of the line says so (a station reads the same in a part of the
+      // line that reaches 2 px past it), before anything is fitted
+      const N = Math.min(nl, PRE); let safe = 0, E = null; while (safe < N && Math.hypot(line[N - 1][0] - line[safe][0], line[N - 1][1] - line[safe][1]) >= 2) safe++;
+      if (N < nl && safe > 0) { const pre = walk(line, stripEdges(line.slice(0, N), cL, cW, cR, img), safe); if (pre.over && !(pre.i1 >= pre.i0 && pre.run >= DEPART_MIN)) continue; }
+      else if (N === nl) { E = stripEdges(line, cL, cW, cR, img); const q = walk(line, E, nl); if (!(q.i1 >= q.i0 && q.run >= DEPART_MIN)) continue; }
+      const sd = open(e.l || e.by, e.r || e.by, v); if (!sd || (e.l && sd.l.own.length < 2) || (e.r && sd.r.own.length < 2)) continue;
+      if (!E) E = stripEdges(line, cL, cW, cR, img);
+      const { i0, i1, shut, run } = walk(line, E, nl);
+      if (i1 === undefined || i1 < i0) continue;
       if (run >= DEPART_MIN && (!best || run > best.run)) best = { v, mx, e, sd, line, E, i0, i1, run, shut };
     }
     return best;
@@ -220,7 +235,7 @@ export function resolveShallow(edges, vertices, members, regs, cols, img) {
     const lay = (p, strip, own) => { const q = strip.filter(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.3), o = [p];
       if (q.length) { const d = Math.hypot(q[0][0] - p[0], q[0][1] - p[1]), N = Math.floor(d / 0.25); for (let i = 1; i < N; i++) o.push([p[0] + (q[0][0] - p[0]) * i / N, p[1] + (q[0][1] - p[1]) * i / N]); }   // straight on to p from where the strip was last read
       return [...o, ...q, ...own]; };
-    const take = () => { for (const x of [mx, e.l, e.r]) if (x) usedE.add(x[0]); usedV.add(v); n++; };
+    const take = () => { for (const x of [mx, e.l, e.r]) if (x) usedE.add(x[0]); usedV.add(v); n++; sideMemo.clear(); };
     if (!e.l || !e.r) {   // one line of the map only: the strip's other edge is a new line, from the meeting point to where the strip closes
       if (!shut || left <= SKIP + 1) continue;
       const T = mid(i1), rest = line.slice(i1 + 1).filter(q => Math.hypot(q[0] - T[0], q[1] - T[1]) > 0.3); if (rest.length < 2) continue;

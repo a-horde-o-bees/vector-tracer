@@ -108,10 +108,13 @@ export function* traceRegions(rgba, W, H, options = {}) {
     edges.push({ id, a, b, pts, left: e.left, right: e.right, len: elen(e.pts) });
   });
   // curves crossing at a shallow angle, where the map lost the thin wedges or the lens between them
+  yield;
   const known = resolveShallow(edges, vertices, members, regs, P.cols, { rgba, W, H, x0, y0, L: P.L, LW: P.W });
+  yield;
   // corners and sharp tips the map rounded off, redrawn where their two edges meet
   const tips = sharpenCorners(edges, vertices, members, r => P.cols[regs[r].color], { rgba, w: W, h: H, x0, y0 });
   for (const ps of known.values()) for (const p of ps) for (const x of [p.a, p.b]) if (!x[1] && tips.moved.has(x[0])) x[0] = tips.moved.get(x[0]);
+  yield;
   const through = runThrough(edges, vertices, members, known);
   yield;
   // regions and their outlines (loops of edges with the region on the left)
