@@ -38,8 +38,8 @@ export const LIMITS = { off: 1, missed: 1, kink: 12, cusp: 170, near: 2.5, throu
 // The visible edges of the source: outline samples (every 0.1 px) with the colours either side differing by at
 // least the tracer's own colour tolerance, and the junctions where they meet.
 const WIDE = 0.75;
-export function truthOf(name, { step = 0.1 } = {}) {
-  const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/images', `${name}.source.json`), 'utf8'));
+export const metaOf = name => JSON.parse(fs.readFileSync(path.join(ROOT, 'test/images', `${name}.source.json`), 'utf8'));
+export function truthOf(name, { step = 0.1, meta = metaOf(name) } = {}) {
   const { shapes } = readSVG(fs.readFileSync(path.join(ROOT, 'test/images', `${name}.source.svg`), 'utf8'));
   const X = similarity(meta.map), paint = painter(shapes, X, meta.background), eps = 0.2;
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -200,6 +200,10 @@ function radiusAt(o, k, step) {
 // One finding per place: each fitted line is drawn twice, once for each region beside it.
 const dedupe = L => L.filter((a, i) => !L.slice(0, i).some(b => Math.hypot(a.x - b.x, a.y - b.y) < 1 && a.name === b.name));
 
+// Whether the fit has a corner at a corner drawn in the source, and at a junction of it.
+export const cornerFound = (F, c) => F.joints.some(j => j.turn > LIMITS.kink && Math.hypot(j.x - c.x, j.y - c.y) < LIMITS.near);
+export const junctionFound = (F, J) => F.joints.some(j => j.turn > LIMITS.kink && Math.hypot(j.x - J.x, j.y - J.y) < J.reach);
+
 export function score(T, F, { width = Infinity, height = Infinity } = {}) {
   const vis = []; T.lines.forEach((o, li) => o.forEach((q, k) => { if (q.vis) vis.push({ x: q.x, y: q.y, li, k, name: o.name }); }));
   const nearTruth = grid(vis), nearFit = grid(F.samples);
@@ -228,13 +232,13 @@ export function score(T, F, { width = Infinity, height = Infinity } = {}) {
   const corner = [];
   for (const c of T.corners) {
     if (border(c) || T.junctions.some(J => Math.hypot(J.x - c.x, J.y - c.y) < J.reach)) continue;
-    if (!F.joints.some(j => j.turn > LIMITS.kink && Math.hypot(j.x - c.x, j.y - c.y) < LIMITS.near)) corner.push({ x: +c.x.toFixed(1), y: +c.y.toFixed(1), v: Math.round(c.turn), name: c.name });
+    if (!cornerFound(F, c)) corner.push({ x: +c.x.toFixed(1), y: +c.y.toFixed(1), v: Math.round(c.turn), name: c.name });
   }
   // Junctions: a fitted corner there, and edges that run through kept smooth.
   const junction = [], through = [];
   for (const J of T.junctions) {
     const js = F.joints.filter(j => Math.hypot(j.x - J.x, j.y - J.y) < J.reach);
-    if (!js.some(j => j.turn > LIMITS.kink)) junction.push({ x: J.x, y: J.y, v: 0, name: [...new Set(J.members.map(m => T.lines[m.li].name))].join(' / ') });
+    if (!junctionFound(F, J)) junction.push({ x: J.x, y: J.y, v: 0, name: [...new Set(J.members.map(m => T.lines[m.li].name))].join(' / ') });
     // The fit's lines leaving the junction: read only from corners right at it, so a corner further along cannot
     // stand in for the line that bends.
     const branches = js.filter(j => Math.hypot(j.x - J.x, j.y - J.y) < LIMITS.near).flatMap(j => [j.back, j.out]);
@@ -262,12 +266,12 @@ export function score(T, F, { width = Infinity, height = Infinity } = {}) {
 }
 
 // The app's best fit, as the page makes it for this image.
-export async function bestFitSVG(name, options = OPTIONS) {
+export async function bestFitSVG(name, options = OPTIONS, image = null) {
   const { loadImage } = await import('../../test/helpers.mjs');
   const { runSync } = await import('../../src/trace/trace.js');
   const { traceImage, createRegionModel, compute, svgRegions } = await import('../../src/regionmodel.js');
   const { createModel, fitShape, svgOf } = await import('../../src/model.js');
-  const png = await loadImage(name), T = runSync(traceImage(png.rgba, png.width, png.height, options));
+  const png = image ?? await loadImage(name), T = runSync(traceImage(png.rgba, png.width, png.height, options));
   if (T.kind === 'ink') { const M = createModel(T.D, `${name}.png`); for (const s of M.shapes) fitShape(s); return { svg: svgOf(M), width: png.width, height: png.height, at: [T.D.crop.x, T.D.crop.y] }; }
   const M = createRegionModel(T.R, `${name}.png`); for (const f of compute(M)) fitShape(f);
   return { svg: svgRegions(M), width: png.width, height: png.height };

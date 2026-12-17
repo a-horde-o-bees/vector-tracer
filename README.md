@@ -268,7 +268,9 @@ regenerates the fixtures (it needs numpy, OpenCV and Pillow). `tools/measure/` h
 measurements (not part of the suite) and `truth.mjs`, which scores a trace against the drawing it was rendered from
 and against the picture itself: the bee's source SVG and ten Twemoji drawings are in `test/images/` (`SOURCES.md`
 there says where each is from; `render.mjs` draws an image from its source), and `test/truth.test.mjs` holds each
-one's best fit to where it stands. See `docs/NOTES.md` for how it all fits together.
+one's best fit to where it stands. `sizes.mjs` does the same with each drawing drawn at several sizes, moved by
+part of a pixel and mirrored, to show where a rule depends on the picture's size and not on the drawing
+(`test/sizes.test.mjs` holds four drawings at three sizes). See `docs/NOTES.md` for how it all fits together.
 
 ## Layout
 

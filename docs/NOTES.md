@@ -221,8 +221,8 @@ Fixed pixel distances. The corner finder and the meeting-point code hold some si
 belong to the pixel grid (the blend at an edge is a pixel or two wide whatever the drawing's size); others belong
 to the drawing (largest corner rounding 12, shortest straight run 4, speck 6, reaches of 12 to 20, the scales bends
 are looked for at) and make the same drawing come out differently at another resolution. None of them is a chunk
-boundary or a speed-up: they came with the reference as guards and tolerances. There is no test yet that a drawing
-traced at two sizes gets the same corners.
+boundary or a speed-up: they came with the reference as guards and tolerances. *The same drawing at several sizes*
+(below) measures what they cost.
 
 ## Measured against the source drawing
 
@@ -363,6 +363,82 @@ Two more things the table shows:
   so it is painted white: nothing in the edge figures, 6.7 in the picture.
 - The fit's picture score is 3 to 7 times the source's even where there is no finding (gear 0.133 against 0.051).
   That is edges 0.05 to 0.15 px off over whole stretches, each too small for the edge figures to flag.
+
+### The same drawing at several sizes
+
+A drawing is one thing whatever size it is shown at, so a trace of it should be too: the same corners and meeting
+points, from the smallest size that shows them. `node tools/measure/sizes.mjs <name>` (or `--all`) draws a source
+drawing exactly (`render.mjs`, which now takes any placing) at 0.5, 0.75, 1, 1.5, 2 and 3 times the size of its test
+image, and at its own size moved by (0.3, 0.7) px and mirrored, traces each picture and scores it against the source
+as `truth.mjs` does (its limits stay in pixels of the picture measured: how exactly an edge can be read is a matter
+of pixels). Each corner and junction of the source is then followed through the views: found, missed, or not seen
+at that size. Against the tracer: a feature *lost* (found at one size, missed at a larger one), *never* found,
+found only from a larger size (*late*; fair where the small picture cannot show it), or found differently when the
+picture is *moved* or *mirrored*; and the findings `truth.mjs` counts, in every view.
+
+As it stands (nothing in the tracer was changed for this; `test/sizes.test.mjs` holds four of the drawings at three
+of the sizes):
+
+| drawing | joints at 0.5x | 0.75x | 1x | 1.5x | 2x | 3x | features | lost | never | late | moved | mirrored |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| airplane | 68 | 77 | 74 | 92 | 103 | 94 | 18 | 1 | 0 | 3 | 0 | 0 |
+| bee | 187 | 210 | 201 | 227 | 226 | 245 | 28 | 0 | 0 | 6 | 0 | 0 |
+| compass | 59 | 60 | 56 | 56 | 56 | 56 | 20 | 0 | 0 | 4 | 0 | 0 |
+| gear | 38 | 42 | 58 | 51 | 55 | 52 | 16 | 0 | 0 | 0 | 0 | 0 |
+| house | 79 | 72 | 72 | 70 | 70 | 73 | 29 | 0 | 0 | 0 | 0 | 0 |
+| key | 17 | 17 | 20 | 20 | 22 | 25 | 7 | 0 | 0 | 1 | 0 | 0 |
+| owl | 113 | 83 | 95 | 114 | 106 | 127 | 24 | 7 | 0 | 0 | 1 | 0 |
+| rainbow | 48 | 46 | 46 | 49 | 45 | 64 | 15 | 0 | 1 | 0 | 0 | 0 |
+| rocket | 64 | 71 | 76 | 83 | 66 | 73 | 19 | 0 | 0 | 0 | 0 | 0 |
+| sailboat | 35 | 36 | 34 | 37 | 36 | 41 | 18 | 1 | 0 | 0 | 0 | 0 |
+| umbrella | 57 | 49 | 55 | 65 | 81 | 81 | 8 | 0 | 0 | 0 | 0 | 0 |
+
+Findings in each view (corners and junctions missed, corners on smooth edges, edges off, missed or bent):
+
+| drawing | 0.5x | 0.75x | 1x | 1.5x | 2x | 3x | 1x moved | 1x mirrored |
+|---|---|---|---|---|---|---|---|---|
+| airplane | 3 | 5 | 0 | 4 | 5 | 0 | 1 | 0 |
+| bee | 84 | 5 | 0 | 1 | 0 | 0 | 0 | 0 |
+| compass | 8 | 13 | 0 | 2 | 0 | 2 | 1 | 0 |
+| gear | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| house | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| key | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| owl | 9 | 1 | 3 | 8 | 8 | 9 | 7 | 3 |
+| rainbow | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 |
+| rocket | 2 | 1 | 0 | 4 | 0 | 2 | 0 | 0 |
+| sailboat | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
+| umbrella | 3 | 0 | 0 | 6 | 12 | 8 | 1 | 0 |
+| **all** | **112** | **27** | **3** | **25** | **26** | **22** | **10** | **3** |
+
+By kind, all drawings together: off the edge 32, 8, 0, 7, 5, 5, moved 2; edge missed 39, 3, 0, 5, 4, 3, moved 1;
+corner on a smooth edge 22, 4, 0, 4, 10, 5, moved 3; bent at a junction 4, 4, 0, 3, 0, 2; drawn corner missed
+5, 2, 0, 2, 2, 1; junction missed 10, 6, 3, 4, 5, 6, moved 4.
+
+What it says:
+
+- **The tracer is set to one size.** Three findings at the size the test images have, 22 to 27 at every other size
+  from 0.75x to 3x, larger as well as smaller. The work in *Corners and tips* and *Hooks and slivers* brought the 1x
+  column to zero with rules that hold pixel distances, and the same places come back at other sizes: the umbrella's
+  shallow slivers at 2x are ended early by a knot of three corners (28, 37 and 57 degrees) 1.5 px off the edge, the
+  very fault fixed at 1x.
+- **Moving the picture by part of a pixel changes the trace.** Ten findings against three, at the same size: a
+  rule is being decided by where the pixel grid happens to fall. The owl loses a junction and gains a corner on a
+  smooth edge; the airplane, compass and umbrella one finding each.
+- **Mirroring changes nothing here.** Same findings, same features found. (The cat's mirrored ears are an ink
+  trace, which this does not cover: it has no source drawing.)
+- **The number of joints is not the drawing's.** The gear is 38 to 58, the umbrella 49 to 81, the airplane 68 to
+  103; only the compass and the house hold steady. A larger picture is mostly fitted with more pieces though the
+  drawing has not changed (why has not been looked into).
+- **Below a size, the drawing is not there to be read.** The bee at half size (256 px) has 84 findings; at three
+  quarters, 5. Some such limit is the picture's and not a rule's, though where it truly lies for the bee has not
+  been worked out.
+- The owl's 7 lost features: three are the two wing crossings and the concave corner listed above, found at the
+  smallest sizes and missed from 1x up; the other four are found at 1x and missed at 1.5x or beyond.
+
+Where this is going (agreed with the owner): limits that belong to the drawing are to be judged against the shape
+itself and against how exactly the picture's edges can be read, not held in pixels; a short arc's reach is its own
+shape (the circle it is part of), not a distance; and the smallest shape kept is to be a share of the whole drawing.
+This table is the measure for each of those changes: all its columns should come to what the 1x column is.
 
 ### Corners and tips
 
@@ -830,6 +906,11 @@ The browser keeps choices per image in `localStorage` under `vector-tracer:<hash
     from it are as recorded, then the best fit scored against the drawing's edges and the picture
     (`tools/measure/truth.mjs`; see *Measured against the source drawing*), each figure held where it stands
     (about 2.5 minutes: it traces and fits all eleven)
+  - `sizes.test.mjs`: four of the source drawings (airplane, house, owl, umbrella) drawn at 0.75, 1 and 1.5 times
+    their size, and at their size moved by part of a pixel and mirrored, each traced and scored against the source
+    (`tools/measure/sizes.mjs`; see *The same drawing at several sizes*): the findings in each view and the
+    features lost, never found, or found differently when moved or mirrored, held where they stand (about 2
+    minutes)
   - `build.test.mjs`: the build is one file with nothing loaded from elsewhere, dockview's stylesheet inlined, every
     bundled library's licence notice in it, a worker with no library in it (skipped, saying why, without esbuild);
     and, without anything installed, that the command line, the worker and every Node test import no package
@@ -852,8 +933,9 @@ The browser keeps choices per image in `localStorage` under `vector-tracer:<hash
   Playwright). Hooks: `window.__dock()` (narrow, the panels in each group, which is in front, each group's box),
   `window.__art()` (the artwork's size).
 - `tools/measure/seams.mjs` + `seams.py` (seams between touching colors, rsvg and Chrome at 1x and 2x),
-  `tools/measure/accuracy.py` (rendered SVG against the source) and `tools/measure/truth.mjs` (a trace against the
-  drawing it was rendered from) are measurements; only the last has a test.
+  `tools/measure/accuracy.py` (rendered SVG against the source), `tools/measure/truth.mjs` (a trace against the
+  drawing it was rendered from) and `tools/measure/sizes.mjs` (the same at several sizes; about 10 minutes for
+  `--all`) are measurements; only the last two have tests.
 - `python3 reference/make_fixtures.py [--svg]` regenerates the fixtures from the Python reference
   (`--svg` drives the old page to capture its SVGs). The test images are in `test/images/` (`cat.png` is
   the No-Kill Cat Collective logo, `bee.png` an opaque multi-color icon, `shapes.png` synthetic).

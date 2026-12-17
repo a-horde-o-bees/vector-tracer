@@ -14,21 +14,29 @@ import { readSVG, similarity, outlines, painter } from './svgtruth.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), N = 16;
 
-export function render(name) {
-  const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/images', `${name}.source.json`), 'utf8')), [W, H] = meta.size;
+// The drawing as pixels, placed by `meta` (the file's own placing when none is given): { width, height, rgba }.
+export function draw(name, meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/images', `${name}.source.json`), 'utf8'))) {
+  const [W, H] = meta.size;
   const { shapes } = readSVG(fs.readFileSync(path.join(ROOT, 'test/images', `${name}.source.svg`), 'utf8'));
   const X = similarity(meta.map), paint = painter(shapes, X, meta.background), edge = new Uint8Array(W * H);
   for (const sh of shapes) for (const o of outlines(sh, X, { step: 0.5 })) for (const q of o) {
     const x0 = Math.floor(q.x), y0 = Math.floor(q.y);
     for (let y = y0 - 1; y <= y0 + 1; y++) for (let x = x0 - 1; x <= x0 + 1; x++) if (x >= 0 && y >= 0 && x < W && y < H) edge[y * W + x] = 1;
   }
-  const rows = Buffer.alloc(H * (1 + 3 * W));
+  const rgba = new Uint8ClampedArray(4 * W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     let c;
     if (edge[y * W + x]) { c = [0, 0, 0]; for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const q = paint([x + (a + 0.5) / N, y + (b + 0.5) / N]); for (let j = 0; j < 3; j++) c[j] += q[j] / N / N; } }
     else c = paint([x + 0.5, y + 0.5]);
-    for (let j = 0; j < 3; j++) rows[y * (1 + 3 * W) + 1 + 3 * x + j] = Math.round(c[j]);
+    for (let j = 0; j < 3; j++) rgba[4 * (y * W + x) + j] = Math.round(c[j]);
+    rgba[4 * (y * W + x) + 3] = 255;
   }
+  return { width: W, height: H, rgba };
+}
+
+export function render(name, meta) {
+  const { width: W, height: H, rgba } = draw(name, meta), rows = Buffer.alloc(H * (1 + 3 * W));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let j = 0; j < 3; j++) rows[y * (1 + 3 * W) + 1 + 3 * x + j] = rgba[4 * (y * W + x) + j];
   return png(W, H, rows);
 }
 
