@@ -24,7 +24,7 @@ export const ROUND_PX = 2;        // a corner whose dots pass no further inside 
 export const BLUR_CUT = 0.25, READ_PX = 0.5;   // ... and no further than the blend cuts a sharp corner (where it is 2 BLUR_CUT = half a px wide) by more than READ_PX
 export const TIP_DEG = 60;        // a corner sharper than this is a tip, read from the pixels (tipRead):
 export const TIP_ROUND = 1.2;     // ... drawn to its point when it is short of no more than a rounding of this radius (px) would cut off
-export const TIP_W = 3, TIP_RUN = 4, TIP_FIT = 0.12;   // the fall is read where the tip is 1 to TIP_W px wide: TIP_RUN stations at least, all within TIP_FIT px of a straight fall
+export const TIP_W = 3, TIP_RUN = 4, TIP_FIT = 0.12;   // the fall is read where the tip is 1 to TIP_W px wide: TIP_RUN stations at least, within TIP_FIT px (rms) of a straight fall
 export const TIP_TAIL = 0.05, TIP_BLUR = 1;   // a cusp's point: TIP_BLUR px short of where all but TIP_TAIL of its last color has been met
 export const TIP_HALF = 3.5, TIP_BACK = 6, TIP_PAST = 3;   // px read across the axis either way, back from the tip's base and past its point (the blur)
 export const TIP_COLOR = 40, TIP_OFF = 12;   // the two colors are found within TIP_COLOR of a region's; no pixel of the tip is further than TIP_OFF from a mix of them
@@ -105,9 +105,9 @@ export function tipRead(O, a, len, cA, cB, img, base = null) {
   if (i1 === S.length || i1 - i0 < TIP_RUN) return null;
   for (let i = i0; i < S.length; i++) if (S[i].off > TIP_OFF) return null;
   const line = key => { let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0; for (let i = i0; i < i1; i++) { const x = S[i].s, y = S[i][key]; n++; sx += x; sy += y; sxx += x * x; sxy += x * y; }
-    const q = (n * sxy - sx * sy) / (n * sxx - sx * sx), p = (sy - q * sx) / n; let worst = 0; for (let i = i0; i < i1; i++) worst = Math.max(worst, Math.abs(S[i][key] - p - q * S[i].s)); return { p, q, worst }; };
-  let W = line('w'); while (W.worst > TIP_FIT && i1 - i0 > TIP_RUN) { i0++; W = line('w'); }
-  if (W.worst > TIP_FIT || W.q >= -0.02) return null;
+    const q = (n * sxy - sx * sy) / (n * sxx - sx * sx), p = (sy - q * sx) / n; let ss = 0; for (let i = i0; i < i1; i++) ss += (S[i][key] - p - q * S[i].s) ** 2; return { p, q, rms: Math.sqrt(ss / n) }; };
+  let W = line('w'); while (W.rms > TIP_FIT && i1 - i0 > TIP_RUN) { i0++; W = line('w'); }
+  if (W.rms > TIP_FIT || W.q >= -0.02) return null;
   const sFall = -W.p / W.q, s1 = S[i1].s - STEP_S / 2; if (sFall > len) return { far: sFall + TIP_PAST };
   if (sFall < s1) return null;
   let seen = 0; for (let i = i1; i < S.length; i++) seen += S[i].w * STEP_S;

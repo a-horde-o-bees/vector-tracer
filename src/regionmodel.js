@@ -248,7 +248,13 @@ function runThrough(edges, vertices, members, known = new Map()) {
       if (first < 0 || d > e.len - SKIP - 1) return;
       // where on the curve the first clean dot and the meeting point are
       const near = (p, lo, hi) => { let best = lo, bd = Infinity; for (let u = lo; u <= hi; u += 0.05) { const q = C.at(C.sgn * u), g = Math.hypot(q[0] - p[0], q[1] - p[1]); if (g < bd) { bd = g; best = u; } } return [best, bd]; };
-      const [u1, off1] = near(pts[first], 0, d + 2), [u0, off0] = near(V, -MOVE_PX - skip[i], u1); if (off1 > FIT_PX || off0 > RELAY_OFF || u1 - u0 < 0.5) return;
+      // (whether it is the line's curve is judged over the clean dots of the first SKIP px, not the first dot alone:
+      // the dots lie on a quarter-pixel staircase, and one of them may stand off a curve that the rest keep to. Judged
+      // by that one dot, the red band's edge through the rocket's flame at 1.5x kept its dots hooked toward the
+      // meeting point, and its fit turned 60 degrees there)
+      const [u1] = near(pts[first], 0, d + 2), [u0, off0] = near(V, -MOVE_PX - skip[i], u1);
+      let sum = 0, cnt = 0; for (let q = first, g = 0; q < pts.length && g <= SKIP; q++) { if (q > first) g += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); sum += near(pts[q], u1 - 1, u1 + g + 1)[1]; cnt++; }
+      if (sum / cnt > FIT_PX || off0 > RELAY_OFF || u1 - u0 < 0.5) return;
       // along the curve, shifted so that it starts on the meeting point (the shift fades out by the clean dot)
       const c0 = C.at(C.sgn * u0), gap = [V[0] - c0[0], V[1] - c0[1]], out = [V], n = Math.max(2, Math.round((u1 - u0) / 0.25));
       for (let q = 1; q < n; q++) { const u = u0 + (u1 - u0) * q / n, w = 1 - q / n, c = C.at(C.sgn * u); out.push([c[0] + gap[0] * w, c[1] + gap[1] * w]); }
