@@ -308,12 +308,12 @@ export function noiseFloor(outlines) {
 // the bulb meets the neck on one side only).
 // Returns [{ m, s, turn, side }] sorted by m: m is where half the turn is done, s the half-length of the stretch in
 // samples, side the larger side turn as a fraction of the turn. Measured on the cat, the bee and the synthetic
-// images (docs/NOTES.md, "Corners at bends").
+// images.
 const BEND_TURN = 20, BEND_SIDE = 0.35, BEND_ROOM = 0.6, BEND_RES = 2.5, BEND_SCALES = [3, 4, 6, 8, 11, 15], BEND_H = 2, BEND_RS = 3.5;
 export const BEND_R = 12;   // rmax when none is given (the tests, the reference): the largest rounding (radius, px) that is still a corner
 // The largest corner rounding as the page sets it: a share of the drawing, in % of its longer side (2.5: 10 px on a
 // 400 px picture, 12.8 on 512), so the same drawing has the same corners at any size. A limit in pixels made a 10 px
-// rounding a corner at one size and a curve at twice the size (docs/NOTES.md, "Corners by the drawing's size").
+// rounding a corner at one size and a curve at twice the size.
 export const ROUNDING = 2.5;
 export const roundingPx = (pct, w, h) => pct / 100 * Math.max(w, h);
 // scales for a wider rmax: a stretch must be able to hold the whole rounding of a right angle (about 1.6 rmax samples
@@ -601,9 +601,12 @@ export function junctions(p, cor, lns, noise, open = false, withBends = PREP.ben
     // acceptance. The reference's: the rounding takes at most half of either side, and the rounding fits a circle
     // within 1.75x noise. With bends: a corner found at a bend may take up to BEND_ROOM of the outline to the next
     // corner (a short cap between two rounded corners is mostly rounding), the fit may miss by 2.5x noise (a
-    // crescent's tip), and a rounding wider than rmax px is a curve, not a corner, however it was found
+    // crescent's tip), and a rounding wider than rmax px is a curve, not a corner, however it was found. A corner found
+    // by its turn whose rounding is clearly not sharp is kept rounded even where the rounding is no circle (the fillet
+    // is drawn from the dots), where it has no other try left: turned away, it would be drawn sharp (the airplane's
+    // hooked wing tip at 1.5x)
     const len = Math.min(A.length, B.length);
-    if (withBends ? r > rmax || t > (bendAt.has(m) ? Math.min(BEND_ROOM * Math.min(...room) * STEP, 2 * len) : 0.5 * len) || J.res > Math.max(BEND_RES * noise, 0.1 * r)
+    if (withBends ? r > rmax || t > (bendAt.has(m) ? Math.min(BEND_ROOM * Math.min(...room) * STEP, 2 * len) : 0.5 * len) || (J.res > Math.max(BEND_RES * noise, 0.1 * r) && (c0 < 0 || isSharp(r, J.phi, noise, true) || (sp[4] || []).length))
       : t > 0.5 * len || J.res > Math.max(1.75 * noise, 0.06 * r)) { retry(sp); continue; }
     // two straight runs with a rounding between them wider than the shorter run is long, where no sharp turn and
     // no bend was found: a curve that happens to hold a short straight piece, not a corner (the neck under the cat's

@@ -5,7 +5,7 @@
 
 Needs Python 3.9+ with numpy, opencv-python-headless and pillow (the reference's own dependencies).
 Results depend slightly on the machine: OpenCV dispatches to CPU-specific code and numpy may use
-vectorised math (see docs/NOTES.md), which is why the fixtures are checked in rather than made on the fly.
+vectorised math, which is why the fixtures are checked in rather than made on the fly.
 """
 import asyncio, gzip, hashlib, json, os, sys, tempfile
 import numpy as np, cv2

@@ -154,7 +154,7 @@ export function sideFit(S, skip = SKIP) {
 // if that does not fit), as a straight line, or a quadratic where that is closer to the dots. A longer read or a
 // cubic would follow the dots as well and point worse at the near end, where a bend further along tilts it.
 // (Still a distance in pixels: read over all of the side, as sideFit is, a fit that keeps close to the dots on the
-// whole can still point a few degrees off at the near end, and the corner moves with it. See docs/NOTES.md.)
+// whole can still point a few degrees off at the near end, and the corner moves with it.)
 // short: the side is all there is between two corners; what there is of it (SHORT_SPAN px at least) is read as a
 // straight line when it is too short for more. Returns as sideFit does, or null.
 export const SHORT_SPAN = 1.5;

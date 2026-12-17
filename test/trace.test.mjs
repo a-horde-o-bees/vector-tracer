@@ -3,7 +3,7 @@
 // and the palette, background and canvas, all exactly. Junctions (corners as crossings) are compared with corners
 // at bends turned off (prep.js PREP.bends), which is the reference's rule; as used, with bends, they are compared
 // with the recorded <name>.junctions.json.gz (tools/make_svg_fixtures.mjs records it after a deliberate change). The noise floor agrees to within 1e-13 (numpy's
-// vectorised pow rounds differently from a correctly rounded cube; see docs/NOTES.md).
+// vectorised pow rounds differently from a correctly rounded cube).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IMAGES, fixture, traceImage } from './helpers.mjs';

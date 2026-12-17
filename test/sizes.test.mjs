@@ -3,7 +3,7 @@
 // size moved by part of a pixel and mirrored; each picture is traced and scored against the source. The tracer's
 // rules were all set at the one size the test images have, so it does worse at the others: the figures are held
 // where they stand, and a change that makes any of them worse fails here. The whole table (eleven drawings, six
-// sizes) is `node tools/measure/sizes.mjs --all` and is in docs/NOTES.md.
+// sizes) is `node tools/measure/sizes.mjs --all`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadImage } from './helpers.mjs';

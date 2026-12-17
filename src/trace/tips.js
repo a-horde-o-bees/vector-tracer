@@ -20,7 +20,8 @@ export const TURN_MIN = 30;       // dots where it turns by at least this (degre
 export const CORNER_MIN = 30;     // ... and are corners when the edges carried on meet at this or more
 export const WEDGE_PX = 2, WEDGE_MAX = 10;   // an edge's dots are clean from where the other edge is this far off (that far out at most)
 export const CAP_PX = 5;          // two bends no further apart than this (px along the line) may be the ends of one tip's flat cap
-export const ROUND_PX = 2;        // a corner whose dots pass no further inside it than a rounding of this radius would is drawn sharp
+export const ROUND_PX = 2;        // a corner whose dots pass no further inside it than a rounding of this radius would is drawn sharp,
+export const BLUR_CUT = 0.25, READ_PX = 0.5;   // ... and no further than the blend cuts a sharp corner (where it is 2 BLUR_CUT = half a px wide) by more than READ_PX
 export const TIP_DEG = 60;        // a corner sharper than this is a tip, read from the pixels (tipRead):
 export const TIP_ROUND = 1.2;     // ... drawn to its point when it is short of no more than a rounding of this radius (px) would cut off
 export const TIP_W = 3, TIP_RUN = 4, TIP_FIT = 0.12;   // the fall is read where the tip is 1 to TIP_W px wide: TIP_RUN stations at least, all within TIP_FIT px of a straight fall
@@ -199,9 +200,13 @@ function sharpen(e, colors, img) {
     const jb = span(-1, k1), jf = span(1, k2); if (jb === null || jf === null) return false;
     let near = Infinity; if (X) for (let j = jb; j <= jf; j++) { const d = dist(at(j), X.p); if (d < near) near = d; }
     // a rounding of radius r passes r (1 / sin(half the angle) - 1) inside where its edges meet: the dots of a corner
-    // drawn sharp come as near as a rounding of ROUND_PX would, or nearer
+    // drawn sharp come as near as a rounding of ROUND_PX would, or nearer. At an acute corner that still allows a
+    // wide rounding, and a sharp corner's dots come much nearer than it: the blend cuts it only where it is about half
+    // a pixel wide (BLUR_CUT / tan(half the angle) inside), and the dots are read to within READ_PX of that. (A
+    // rounded wing tip on the airplane, 68 degrees, passes 1.1 to 1.3 px inside at 1.5x and 2x; no corner drawn sharp
+    // in the test drawings passes more than 0.4 px further inside than the blend cuts.)
     const half = ang / 2 * DEG, un = v => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
-    let hard = near <= ROUND_PX * (1 / Math.sin(half) - 1), mid = null, x = -1, from = jb, to = jf, dirs = [un(d1), un(d2)];
+    let hard = near <= ROUND_PX * (1 / Math.sin(half) - 1) && near <= BLUR_CUT / Math.tan(half) + READ_PX, mid = null, x = -1, from = jb, to = jf, dirs = [un(d1), un(d2)];
     const tip = ang < TIP_DEG || !X;
     if (tip) {   // a tip: read from the pixels
       const A = f1.at(f1.u), B = f2.at(f2.u), bm = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], ax = X ? X.p[0] - bm[0] : f1.T[0] + f2.T[0], ay = X ? X.p[1] - bm[1] : f1.T[1] + f2.T[1], al0 = Math.hypot(ax, ay) || 1, a = [ax / al0, ay / al0], al = X ? al0 : Math.hypot(A[0] - B[0], A[1] - B[1]);   // edges that do not meet: read from as far on as the base is wide, and on from there
