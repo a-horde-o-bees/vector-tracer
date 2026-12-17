@@ -18,12 +18,12 @@
 //                line is too short to be read itself, so the lines either side of it are read and fitted together
 //   onThrough  - a line too short to be read (BRIDGE_LEN or less, ending on another meeting point) read on through
 //                that point along the line there that carries on in its direction
-//   sideFit    - a side read for as long as it runs smoothly (up to 48 px), by distance to the curve (fitCurve),
+//   sideFit    - a side read for as long as it runs smoothly (all of it if it does), by distance to the curve (fitCurve),
 //                from where its dots are clean (cleanFrom): what src/trace/shallow.js carries across a gap
 //   placeAt    - the meeting point moved onto the curves that run through it: where two cross, where one line ends
 //                on the one curve that runs through (that line carried on to it), or else the nearest point of it
 export const SKIP = 2;            // px next to a meeting point left out: the blend bends the traced edge there
-export const REACH = 12;          // px of each line read past that
+export const REACH = 12;          // px of each line read past that, for the way it leaves the point (and at least this either side of a gap)
 export const REACHES = [REACH, 8, 6]; // read out to the first of these the line keeps smooth over
 export const FIT_PX = 0.3;        // ... within this of a straight line or quadratic (a pixel staircase strays about 0.2)
 export const MIN_SPAN = 3;        // a side needs this much (px) between SKIP and REACH to be read at all
@@ -36,12 +36,19 @@ const DEG = Math.PI / 180;
 
 const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-12 ? [x / l, y / l] : [1, 0]; };
 
-// A line leaving a meeting point at c, as samples [s, x, y] every 0.25 px out to reach, s measured from c (along it).
+// How far a side is read, longest first: all there is of it (avail px), then each time two thirds of the last, down
+// to least. A side is read over the longest of these it keeps to one simple curve over, so how far is set by the
+// side itself, where it bends or ends, and not by a distance in pixels; least is as little as can still say which
+// way a side goes through the noise of its pixels (that is in pixels: the noise is).
+export function reachesOf(avail, least) { const o = []; for (let r = avail; r > least; r /= 1.5) o.push(r); o.push(least); return o; }
+const extent = (S, skip) => S.length ? S[S.length - 1][0] - skip : 0;
+
+// A line leaving a meeting point at c, as samples [s, x, y] every 0.25 px out to reach (all of it unless given), s measured from c (along it).
 // pts: [[x, y], ...] starting at (or next to) the meeting point. The line's far end is a meeting point too (or the
 // line closes on itself), so the last SKIP px of it are left out as well.
 // blend: for a meeting point merged from several that lay apart, where they lay: the blend spreads around each of
 // them, so samples within SKIP of any are left out too.
-export function outward(c, pts, blend = [], reach = REACH) {
+export function outward(c, pts, blend = [], reach = Infinity) {
   let total = Math.hypot(pts[0][0] - c[0], pts[0][1] - c[1]);
   for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
   const out = [], stop = Math.min(reach, total - SKIP); let s = Math.hypot(pts[0][0] - c[0], pts[0][1] - c[1]);
@@ -127,14 +134,14 @@ export function cleanFrom(S) {
   return SKIP;
 }
 
-// A side read for as long as it runs smoothly: from skip px out to the first of LONG_REACHES over which a curve of
+// A side read for as long as it runs smoothly: from skip px out to the longest reach (reachesOf) over which a curve of
 // degree 1, 2 or 3 fits (FIT_RMS, FIT_WORST). Returns { P, T (where the clean dots start, and the direction there,
 // unit, pointing back toward the meeting point), at, d, u (the curve and its parameter at P; it grows outward, about
 // a px per px), deg, reach } or null.
-export const LONG_REACHES = [48, 32, 20, 12, 8];
+export const LEAST = 8;
 export function sideFit(S, skip = SKIP) {
   let lastN = -1;
-  for (const r of LONG_REACHES) {
+  for (const r of reachesOf(extent(S, skip), LEAST)) {
     const U = S.filter(([s]) => s >= skip && s <= skip + r); if (U.length < 8 || U[U.length - 1][0] - U[0][0] < MIN_SPAN + 2) return null;
     if (U.length === lastN) continue; lastN = U.length;   // the side is shorter than the last reach
     for (const deg of [1, 2, 3]) { const V = U.map(q => q.slice()), f = fitCurve(V, deg); if (!f || !fits(f, V)) continue;
@@ -146,11 +153,14 @@ export function sideFit(S, skip = SKIP) {
 // A side read close in, to be carried on a few px past its clean dots (to a corner): from skip px out to REACH (8
 // if that does not fit), as a straight line, or a quadratic where that is closer to the dots. A longer read or a
 // cubic would follow the dots as well and point worse at the near end, where a bend further along tilts it.
+// (Still a distance in pixels: read over all of the side, as sideFit is, a fit that keeps close to the dots on the
+// whole can still point a few degrees off at the near end, and the corner moves with it. See docs/NOTES.md.)
 // short: the side is all there is between two corners; what there is of it (SHORT_SPAN px at least) is read as a
 // straight line when it is too short for more. Returns as sideFit does, or null.
 export const SHORT_SPAN = 1.5;
-export function nearFit(S, skip = SKIP, short = false, reaches = [REACH, 8]) {
-  for (const r of reaches) {
+export const NEAR_REACHES = [REACH, 8];
+export function nearFit(S, skip = SKIP, short = false) {
+  for (const r of NEAR_REACHES) {
     const U = S.filter(([s]) => s >= skip && s <= skip + r), span = U.length ? U[U.length - 1][0] - U[0][0] : 0, full = U.length >= 8 && span >= MIN_SPAN + 2;
     if (!full && !(short && U.length >= 6 && span >= SHORT_SPAN)) return null;
     const tries = (full ? [1, 2] : [1]).map(deg => { const V = U.map(q => q.slice()), f = fitCurve(V, deg); return f && { f, V, deg, rms: rmsOf(f, V) }; }), top = tries[tries.length - 1];
@@ -162,7 +172,7 @@ export function nearFit(S, skip = SKIP, short = false, reaches = [REACH, 8]) {
 }
 
 // One curve through the clean dots either side of a gap: S1 and S2 are the two sides (as from `outward`, each
-// measured from its own meeting point), read from skip1 and skip2 px out to the first of LONG_REACHES over which one
+// measured from its own meeting point), read from skip1 and skip2 px out to the longest reach (reachesOf) over which one
 // curve of degree 1, 2 or 3 fits both together (FIT_RMS, FIT_WORST). The gap itself has no dots: the curve is held
 // by what lies either side of it. Returns { at, d (the curve and its derivative), u1, u2 (its parameter where each
 // side's clean dots start; it runs from side 1 to side 2, about a px per px), deg, reach } or null.
@@ -173,8 +183,7 @@ export function spanFit(S1, skip1, S2, skip2) {
   const first = part(S1, skip1, 8)[0], second = part(S2, skip2, 8)[0]; if (!first || !second) return null;
   const most = Math.max(REACH, SPAN_GAPS * Math.hypot(second[1] - first[1], second[2] - first[2]));
   let lastN = -1;
-  for (const r of LONG_REACHES) {
-    if (r > most && r > LONG_REACHES[LONG_REACHES.length - 1]) continue;
+  for (const r of reachesOf(Math.min(most, Math.max(extent(S1, skip1), extent(S2, skip2))), LEAST)) {
     const U1 = part(S1, skip1, r), U2 = part(S2, skip2, r); if (!ok(U1) || !ok(U2)) return null;
     if (U1.length + U2.length === lastN) continue; lastN = U1.length + U2.length;
     const G = Math.hypot(U2[0][1] - U1[0][1], U2[0][2] - U1[0][2]);

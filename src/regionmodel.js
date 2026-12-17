@@ -45,7 +45,6 @@ export const MERGE_LEN = 2.5;     // no longer than this along the pixel cracks 
 export const SPECK_PX = 6;        // specks of one color smaller than this (px) are merged into the color around them
 export const THROUGH_DEG = 20;    // two lines whose end directions are opposite within this run straight through
 const COS_THROUGH = Math.cos(THROUGH_DEG * Math.PI / 180);
-export const SIDE_REACH = 20;      // px of each line looked at from a meeting point (to find where its dots are clean)
 export const RELAY_MIN = 8;       // a line's last dots at a meeting point are laid again only if it is this long (px)
 export const RELAY_OFF = 0.75;    // ... and its curve passes within this (px) of the meeting point
 const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-12 ? [x / l, y / l] : [1, 0]; };
@@ -195,7 +194,7 @@ function runThrough(edges, vertices, members, known = new Map()) {
     // each line as samples leaving the point, read from where its own dots are clean: the blend reaches SKIP px, and
     // further where two of the lines leave close together (the tip of the region between them is lost, and their
     // dots are drawn across it)
-    const c = vertices[v], sides = ends.map(x => { const S = outward(c, readOf(x), members[v], SIDE_REACH); S.skip = cleanFrom(S); return S; }), { pairs, read } = pairUp(sides);
+    const c = vertices[v], sides = ends.map(x => { const S = outward(c, readOf(x), members[v]); S.skip = cleanFrom(S); return S; }), { pairs, read } = pairUp(sides);
     const curves = pairs.map(([i, j]) => across(sides[i], sides[j]));
     const ps = pairs.map(([i, j], q) => ({ a: ends[i], b: ends[j], t: curves[q] ? curves[q].t : null })).filter(p => p.t);
     for (const p of ps) { paired.add(endKey(p.a)); paired.add(endKey(p.b)); }

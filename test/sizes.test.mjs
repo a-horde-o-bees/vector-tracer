@@ -17,8 +17,8 @@ const SIZES = [0.75, 1, 1.5];
 const HELD = {
   airplane: { findings: [5, 0, 4, 1, 0], lost: 0, never: 0, moved: 0, mirrored: 0 },
   house:    { findings: [0, 0, 0, 0, 0], lost: 0, never: 0, moved: 0, mirrored: 0 },
-  owl:      { findings: [1, 3, 8, 7, 3], lost: 5, never: 1, moved: 1, mirrored: 0 },
-  umbrella: { findings: [0, 0, 6, 1, 0], lost: 0, never: 0, moved: 0, mirrored: 0 },
+  owl:      { findings: [1, 3, 6, 5, 3], lost: 5, never: 1, moved: 1, mirrored: 0 },
+  umbrella: { findings: [0, 0, 4, 1, 0], lost: 0, never: 0, moved: 0, mirrored: 0 },
 };
 
 test('the views are each size, then the middle one moved and mirrored', () => {

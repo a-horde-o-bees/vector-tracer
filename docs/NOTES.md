@@ -222,7 +222,7 @@ belong to the pixel grid (the blend at an edge is a pixel or two wide whatever t
 to the drawing (largest corner rounding 12, shortest straight run 4, speck 6, reaches of 12 to 20, the scales bends
 are looked for at) and make the same drawing come out differently at another resolution. None of them is a chunk
 boundary or a speed-up: they came with the reference as guards and tolerances. *The same drawing at several sizes*
-(below) measures what they cost.
+(below) measures what they cost, and *Meeting points read by the shape* takes out the first of them.
 
 ## Measured against the source drawing
 
@@ -376,8 +376,8 @@ at that size. Against the tracer: a feature *lost* (found at one size, missed at
 found only from a larger size (*late*; fair where the small picture cannot show it), or found differently when the
 picture is *moved* or *mirrored*; and the findings `truth.mjs` counts, in every view.
 
-As it stands (nothing in the tracer was changed for this; `test/sizes.test.mjs` holds four of the drawings at three
-of the sizes):
+Before any rule was changed for it (the tables after *Meeting points read by the shape* below are where it stands
+now; `test/sizes.test.mjs` holds four of the drawings at three of the sizes):
 
 | drawing | joints at 0.5x | 0.75x | 1x | 1.5x | 2x | 3x | features | lost | never | late | moved | mirrored |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -440,6 +440,111 @@ itself and against how exactly the picture's edges can be read, not held in pixe
 shape (the circle it is part of), not a distance; and the smallest shape kept is to be a share of the whole drawing.
 This table is the measure for each of those changes: all its columns should come to what the 1x column is.
 
+#### Meeting points read by the shape
+
+The first of those changes, in the meeting-point code (`shallow.js`, `crossings.js`, `tips.js`, `runThrough` in
+`regionmodel.js`). The rule followed: a *least* may be in pixels (the least a line must show to say which way it
+goes, the blend around a meeting point: both are the pixel grid's), but a *most* (how far a line is read, how far
+ahead something may lie) must come from the shape. Each change was made where the size table showed a fault, and
+checked against the whole table:
+
+- **A thin tip is read until its point is found.** It was read 3 px past where its two edges, carried on straight,
+  meet (16 px past its base where they did not meet). The owl's brow notch has edges that curve toward each other,
+  so at 1.5x and up its point lay past that, and the tip was left rounded. The reading now says when the point lies
+  further on, and is read again that far, up to the length of the line that outlines the tip.
+- **A strip read right up to the far meeting point closes there.** The umbrella's slivers at 2x and 3x were read
+  to the far point, but their edges, as straight lines through their last 12 px, did not meet within 10 px of it,
+  and they were left. Where a strip that stays open does close is now looked for within the length it was read
+  over, from its last third, not within 10 px of its last 12.
+- **A line too short to read goes the way of its chord.** At 1.5x the umbrella's top edge is cut by a line 6.5 px
+  long between two meeting points, too short to read past the blend at both ends, and the curve could not be
+  followed through it.
+- **Curves are followed for as far as they go.** Where a line is read on through the meeting points its curve
+  runs through, the 100 px limit is gone, and so are the 20 px a side is gathered over at a meeting point and the
+  60 px either side of a corner. A side fitted through (`sideFit`) and a curve fitted across a gap (`spanFit`) are
+  read over all of the side, then two thirds of that, and so on (`reachesOf`), down to 8 px, where they were read
+  over at most 48. By itself this changed nothing in the table; it is kept as the form that has no size in it. It
+  needed one fix: whether a wedge is open yet was judged against the whole of the other curve, and once a closed
+  curve (the bee's thorax spot) was followed all the way round, its far end came back beside the meeting point. It
+  is now judged against the stretch of the other curve as far out.
+- **A crossing smeared out is told by its wedges, not by a length.** Two meeting points joined by a line were taken
+  for one crossing only if the line was 64 px or shorter. That was a pixel distance standing in for something else:
+  with no limit, a 185 px edge of the sailboat at 2x became a crossing (and a line of no length). The smear's
+  length depends on the angle, not the drawing (two curves at an angle stay within the blend over about
+  blend / sin(half the angle)), but the angle does not separate them either: the compass needle's two long sides,
+  7.5 degrees apart, measure like a crossing at 1x. What does: along a smeared crossing, the two wedges read from the
+  pixels along the line from either end meet but for the crossing's own blend (at most 9 stations, 2.25 px, on
+  the bee at 1x to 3x); along a drawn edge they cover only its ends (the needle: 232 stations of 271 unread at 1x,
+  466 of 504 at 2x). That is the test now, at 2 px either side of the crossing.
+
+Tried and not kept: reading the way a side leaves a corner or a meeting point (`readOf` at 12, 8 or 6 px; `nearFit`
+at 12 or 8; `leaveDir` at 48 down to 6) over all of the side too. The airplane's wing tips came out clean at 1.5x
+and 2x (they are a corner at those sizes now), but at 1x the owl's brow notch was left 1.1 px short and a 14 degree
+corner came on its foot, the bee's and the umbrella's lines bent where they run through meeting points, and moved
+by part of a pixel the airplane lost two tail corners. A fit can keep close to the dots over a long stretch and
+still point a few degrees off at its near end, which is the end that places the corner. These three still read a
+set distance; what is needed is a test that weighs the near end (a longer read taken only where its direction at
+the near end agrees with the shorter ones', within what their noise allows).
+
+Still in pixels, and why: the blend at a meeting point (`SKIP` 2 px, the clean starts in `CLEAN`), meeting points
+merged when under 1.5 px apart (`MERGE_PX`, `MERGE_LEN`), how close dots keep to a fit (`FIT_PX`, `FIT_RMS`,
+`FIT_WORST`: the pixel staircase), the least a side must show (`MIN_SPAN`, `LEAST`, `DEPART_MIN`), how far a meeting
+point may move onto its curves (`MOVE_PX`), the strip and tip readings (`W_END`, `OFF_MAX`, `WEDGE_PX`, `TIP_W`,
+`TIP_BLUR`, `TIP_PAST`, `ROUND_PX`, `TIP_ROUND`, `CAP_PX`: what a pixel's blend can show). Two look like distances
+and are not: `WEDGE_MAX` (10 px) is how far out a wedge must be 2 px wide, which is an angle (11.5 degrees) and
+the same at every size; `CROSS_LEN` and `BRIDGE_LEN` are what the blend smears and what is too short to read.
+
+Where it stands (`node tools/measure/sizes.mjs --all`):
+
+| drawing | joints at 0.5x | 0.75x | 1x | 1.5x | 2x | 3x | features | lost | never | late | moved | mirrored |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| airplane | 68 | 77 | 74 | 92 | 103 | 94 | 18 | 1 | 0 | 3 | 0 | 0 |
+| bee | 187 | 210 | 201 | 219 | 225 | 245 | 28 | 0 | 0 | 6 | 0 | 0 |
+| compass | 56 | 56 | 56 | 56 | 56 | 56 | 20 | 0 | 0 | 0 | 0 | 0 |
+| gear | 38 | 42 | 58 | 51 | 55 | 52 | 16 | 0 | 0 | 0 | 0 | 0 |
+| house | 79 | 72 | 72 | 70 | 70 | 73 | 29 | 0 | 0 | 0 | 0 | 0 |
+| key | 17 | 17 | 20 | 20 | 22 | 25 | 7 | 0 | 0 | 1 | 0 | 0 |
+| owl | 115 | 83 | 95 | 110 | 104 | 122 | 24 | 8 | 0 | 0 | 1 | 0 |
+| rainbow | 48 | 46 | 46 | 49 | 45 | 64 | 15 | 0 | 1 | 0 | 0 | 0 |
+| rocket | 64 | 71 | 76 | 83 | 66 | 73 | 19 | 0 | 0 | 0 | 0 | 0 |
+| sailboat | 35 | 37 | 34 | 36 | 36 | 41 | 18 | 1 | 0 | 0 | 0 | 0 |
+| umbrella | 53 | 49 | 55 | 69 | 71 | 73 | 8 | 0 | 0 | 0 | 0 | 0 |
+
+| drawing | 0.5x | 0.75x | 1x | 1.5x | 2x | 3x | 1x moved | 1x mirrored |
+|---|---|---|---|---|---|---|---|---|
+| airplane | 3 | 5 | 0 | 4 | 5 | 0 | 1 | 0 |
+| bee | 84 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+| compass | 0 | 4 | 0 | 2 | 0 | 2 | 1 | 0 |
+| gear | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| house | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| key | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| owl | 10 | 1 | 3 | 6 | 7 | 7 | 5 | 3 |
+| rainbow | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 |
+| rocket | 2 | 1 | 0 | 4 | 0 | 2 | 0 | 0 |
+| sailboat | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
+| umbrella | 2 | 0 | 0 | 4 | 0 | 0 | 1 | 0 |
+| **all** | **104** (112) | **18** (27) | **3** (3) | **20** (25) | **13** (26) | **12** (22) | **8** (10) | **3** (3) |
+
+(before in brackets). By kind: off the edge 30, 5, 0, 4, 2, 2, moved 1; edge missed 38, 1, 0, 2, 2, 0; corner on a
+smooth edge 22, 4, 0, 6, 2, 0, moved 3; bent at a junction 3, 4, 0, 2, 0, 2; drawn corner missed 5, 2, 0, 2, 2, 1;
+junction missed 6, 2, 3, 4, 5, 7, moved 4. The 1x column and every 1x figure in *Ten more drawings* are unchanged.
+
+What is left at the other sizes:
+
+- **The owl's corners and junctions** (6 or 7 at each size from 1.5x): the two pointed ends of its face and belly
+  (200, 113.8 and 200, 180.8, two arcs meeting at 37 degrees; at 2x each comes out as two joints a pixel or two
+  apart) and the junctions
+  where a wing meets the body on one outline. These are not meeting points of the map: they are corners on a line
+  between two colors, found by the fitter's corner finder (`prep.js`), the next thing to change.
+- **The airplane's wing tips** at 1.5x and 2x: a rounded tip made a corner (110 degrees). Reading the corner's sides
+  over their whole length fixes it, at the cost above.
+- The rocket bends a line by 33 to 60 degrees at two junctions at 1.5x and 3x (not understood yet: the map's
+  meeting point is within 0.25 px of the source's there, and its pairs look right); the umbrella's top at 1.5x has a cusp where two slivers close against the
+  handle's cap; the compass's two off places (1.2 px at 1.5x and 3x) and the rainbow's junction at 2x and 3x are
+  not yet looked at.
+- The compass now has 56 joints at every size, and at half size finds the four junctions around its needle's hub
+  that it missed before (8 findings there before, none now).
+
 ### Corners and tips
 
 `src/trace/tips.js` (`sharpenCorners`, in `traceRegions` after the shallow crossings and before the through
@@ -450,7 +555,7 @@ right angle, four pixels at the tip of a thin spike. The fitter then had to find
 
 - **Where.** A line's turn at each dot is measured between chords 3 px either way; the sharpest dot of each bend of
   30 degrees or more is looked at. Each of the two edges is read close in (`nearFit` in crossings.js: its dots from
-  where the other edge is 2 px away, 12 px on or to the next bend, as a straight line, or a quadratic where that
+  where the other edge (the stretch of it as far out) is 2 px away, 12 px on or to the next bend, as a straight line, or a quadratic where that
   is closer) and carried on; the corner is where the two meet. A longer read or a cubic follows the dots as well
   and points worse at the near end. A side between two corners only a few px apart is read as a straight line
   from what there is of it (the key's bit, the airplane's 7.5 px window ends).
@@ -473,6 +578,11 @@ right angle, four pixels at the tip of a thin spike. The fitter then had to find
   0.6 px past it when the point was taken from the dots); the rocket's crescent, whose edges curve, 0.5 px past.
   Putting the point where the color past the 1 px station makes a triangle was tried: better on the curved
   crescent, worse on straight tips (0.5 px on the sailboat), so the straight fall stays.
+  How far along the axis it is read is not a set distance: the tip's two edges, carried on as they leave its base,
+  say where to start (3 px past where they meet), and where the reading finds the point further on (the edges
+  curve toward each other, as at the owl's brow notch) it is read again that far, up to the length of the line
+  outlining the tip. Before, it was read 3 px past where the straight edges met, or 16 px past the base where they
+  did not meet: the owl's notch was found at 1x and lost from 1.5x up.
 - **What is done with it.** The dots the line cut the corner with are replaced by the two edges up to the corner
   (a tip's by its edges as read), and the line is divided there: the corner becomes a vertex of the map with the
   two parts as its edges (`R.corners` lists these vertices; an edge's end at one carries the direction it leaves in,
@@ -554,8 +664,9 @@ meeting point there, and draws one line from there on: the sailboat's sails for 
   that are read, and the widths rose from 0.6 to 2.8.
 - **It closes on the way.** The meeting point is moved to where it closes, the two lines run on along the read
   edges, and the one line starts there.
-- **It is open as far as it can be read.** It closes where its two edges, each as the straight line through its
-  last 12 px, meet when carried on. If that is within 4 px of the far meeting point, both edges run on to that
+- **It is open as far as it can be read.** It closes where its two edges, each as the straight line through the
+  last third of what was read of it, meet when carried on (no further ahead than it was read); read right up to the
+  far meeting point, it closes there. If that is within 4 px of the far meeting point, both edges run on to that
   point and the one line goes. The point itself is moved only when the strip's color is on its far side too: then
   the strip's two edges touch there and nothing else places it (the sail's tip on the mast), and it is put at the
   point nearest to four lines, the strip's two edges and the two lines beyond, each read clear of the point. With
@@ -1066,8 +1177,8 @@ with more pixels than 4096 x 4096 are refused (tracing works at 4x).
     a wing's edge and the thorax both end on an outline 2 px apart) is bridged: the lines either side are read
     and fitted together (`bridge`).
 - **Curves crossing at a shallow angle** (`src/trace/shallow.js`, before the pairs are read). The map shows such a
-  crossing as two meeting points with three lines each, joined by one line of up to 64 px that stands for both
-  curves, each point at the blunt tip of a wedge. Which curve is which follows from the colors: the line between has
+  crossing as two meeting points with three lines each, joined by one line that stands for both curves, each point
+  at the blunt tip of a wedge. Which curve is which follows from the colors: the line between has
   a region L on its left and R on its right; at each end one of the other two lines has L beside it and one has R,
   with the wedge between them. If the two wedges have different colors the curves cross once between the points
   (each changes sides); if the same, twice (a lens) or not at all.
@@ -1087,9 +1198,13 @@ with more pixels than 4096 x 4096 are refused (tracing works at 4x).
   - Each curve then has dots to within a pixel of each crossing. It is one fit through its dots on both sides of
     the crossing (`spanFit` in crossings.js: degree 1, 2 or 3, the simplest as close to the dots as the cubic, by
     distance to the curve and not by place along the pixel staircase, read 12 px either side or four gap lengths
-    if that is more), and the crossing is where the two fits meet. Each of the four lines' own dots are used from
-    where the wedge is 2 px wide (10 px out at most), and each line is read on through the meeting points its
-    curve runs through, up to 100 px.
+    if that is more, and less where one curve does not hold), and the crossing is where the two fits meet. Each
+    of the four lines' own dots are used from where the wedge is 2 px wide (10 px out at most), and each line is
+    read on through the meeting points its curve runs through, for as far as it goes on. A line too short to be
+    read past the blend at both its ends goes the way of its chord.
+  - It is one crossing smeared out only where the two wedges, each read along the line from its own end, meet but
+    for the blend at the crossing (2 px either side). Where they do not, the line between is an edge of the drawing
+    (the compass needle's long sides, two lines 7.5 degrees apart, looked like one at 2x).
   - One crossing: the two points and the line between become one meeting point where the fits cross, and the four
     lines are carried on to it along the fits and the dots read from the wedges (only the dots within the blend
     are replaced). Two crossings: the line between is replaced by the lens's two edges as read, and the lens is a

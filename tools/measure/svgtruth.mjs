@@ -52,13 +52,13 @@ function arcSeg(p0, p1, rx, ry, phi, fa, fs) {
 }
 
 // A point and its direction of travel at t in [0,1] on a segment, in SVG units.
-export function at(g, t) {
+export function at(g, t, near = true) {
   if (g.k === 'L') return { p: [g.p0[0] + t * (g.p1[0] - g.p0[0]), g.p0[1] + t * (g.p1[1] - g.p0[1])], d: [g.p1[0] - g.p0[0], g.p1[1] - g.p0[1]] };
   if (g.k === 'C') {
     const u = 1 - t, P = [g.p0, g.c1, g.c2, g.p1], b = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
     const db = [-3 * u * u, 3 * u * u - 6 * u * t, 6 * u * t - 3 * t * t, 3 * t * t];
     const p = [0, 1].map(j => P.reduce((a, q, k) => a + b[k] * q[j], 0)), d = [0, 1].map(j => P.reduce((a, q, k) => a + db[k] * q[j], 0));
-    if (Math.hypot(...d) < 1e-9) { const e = t < 0.5 ? at(g, t + 1e-4) : at(g, t - 1e-4); return { p, d: e.d }; }
+    if (Math.hypot(...d) < 1e-9 && near) { const e = t < 0.5 ? at(g, t + 1e-4, false) : at(g, t - 1e-4, false); return { p, d: e.d }; }   // (once: a piece of no length has no direction)
     return { p, d };
   }
   const a = g.t0 + t * g.dt, c = Math.cos(g.phi), s = Math.sin(g.phi), ex = g.rx * Math.cos(a), ey = g.ry * Math.sin(a);
