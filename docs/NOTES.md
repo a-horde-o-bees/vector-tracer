@@ -492,10 +492,12 @@ check Reset gives the recorded SVG byte for byte).
 |---|---|---|---|
 | fit tolerance | 2.5 x noise | `Shape.settle` (was the constant `SETTLE`), sent to workers in the job | refit every outline (kept pieces reused: `table(cut)` at the new cutoff) |
 | largest corner rounding | 12 px | `bends(p, open, rmax)` and the acceptance in `junctions(..., rmax)` | corners found again (`model.js setCorner`, `regionmodel.js setRegionCorner`), refit the outlines whose corners changed |
-| smallest shape kept | the image's own | ink: `trace()` option `speckArea` (px of area; default `minArea` x height², as before); regions: `traceRegions` `speckArea` (default 6 px, the specks merged into the color around them) | trace again |
+| minimum detail (smallest shape kept) | the image's own | ink: `trace()` option `speckArea` (px of area; default `minArea` x height², as before); regions: `traceRegions` `speckArea` (default 6 px, the specks merged into the color around them) | trace again |
 | color tolerance | 28 | `regions.js palette(..., merge)` through `partitionSteps` (regions only; the row is hidden for one ink) | trace again |
+| simplify | off | `traceImage` option `simplify: { areas, colors }` -> `partitionSteps(..., simplify)` -> `trace/simplify.js` (regions only) | trace again |
+| areas, colors (with simplify) | the picture's own (null) | `simplifySteps` `want.areas`, `want.colors` | trace again (the smoothing, the first cut and the order of joins are kept for the last picture) |
 
-- Smallest shape kept is shown in px across: the side of a square of the same area (the cat's default is 4.7 px:
+- Minimum detail (the smallest shape kept; `speck` in the code) is shown in px across: the side of a square of the same area (the cat's default is 4.7 px:
   22.4 px of area). Stepping or typing within half a step of the default gives the default itself (null), so the
   default behaviour is kept exactly.
 - **Corner rounding over 12.** `bends()` only looks at stretches up to 15 samples, too short to hold a wider rounding,
@@ -782,6 +784,10 @@ The browser keeps choices per image in `localStorage` under `vector-tracer:<hash
     made in the test): every ring 3 px wide is found in its own color, 4 px rings trace without the tip-reading
     error, a clean drawing is labelled the same with the noise test as without, and a picture with almost no flat
     pixel still gets its colors
+  - `simplify.test.mjs`: the optional step for photographs, on a shaded ball and a flat square with grain (made in
+    the test): smoothing keeps a border and evens the grain; bands without the step and three areas with it; more
+    areas only ever divide the ones there and stepping back gives the same cut; colors reduced to a number; off
+    unless asked for
   - `regions.test.mjs`: the regions model on the bee and `split`, `three`, `stripe`, `hole` (made by drawing at 8x
     and box-filtering down): shared lines identical (reversed) in both neighbours' exported path data, every
     outline closed, joining the split disc gives the circle, each stripe edge crosses a bee wing's outline at one
@@ -1076,14 +1082,55 @@ In the page (`openImage`, `src/app.js`) the picture is drawn on a canvas over th
 with the seconds counted in the busy note, and removed when the trace is in: before, nothing but a small note
 showed until the trace ended, so a slow picture looked broken. The tracer yields before and after the shallow
 readings and after the corner pass so the page keeps answering. A result with more than 300 areas gets a note in
-the Source tab saying that this is what a photograph gives and that a higher Color tolerance joins colors. Headless
+the Source tab saying that this is what a photograph gives and pointing to Simplify (below). Headless
 Chrome, 2 cores, opening to settled: spiral 9 s, cut-out pattern 7 s, pumpkin 59 s (longest pause 1.9 s); the
 pumpkin comes out as 875 ragged areas and 14,555 points, which is what its smooth shading is in flat colors.
 
-An experiment for photographs, not built (Pillow, outside the app): three passes of a 7 px median, median cut to 8
-colors, then the commonest color in each 9 px neighbourhood twice. The pumpkin then traces to 55 areas (37 with 5
-colors) in 4 s. The median blurs fine detail (the eyes and teeth go); a bilateral or mean-shift filter keeps
-borders sharper and would be the one to try.
+### Simplify: photographs and shaded pictures
+
+Optional (Source tab, `--simplify` on the command line), off by default. `src/trace/smooth.js`,
+`src/trace/simplify.js`; tests in `simplify.test.mjs`.
+
+A shaded surface has no flat colors. Cut by color it comes out in bands, one for each step of the shading, and
+the borders between bands are not borders of anything. What a real border has is a sudden change. The step:
+
+1. Smooth, keeping borders: a bilateral filter (each pixel becomes the average of the pixels within 4 px that are
+   close to it in color; range = the color tolerance; four passes). About 0.4 s a megapixel a pass.
+2. Cut into areas of one color exactly as a drawing is (`flatPixels`, `palette`, `label`, `components`).
+3. Give every border between two touching areas a strength: the mean color step across it (read one pixel further
+   back on each side, so a soft border counts in full) plus a quarter of the difference between the two areas'
+   average colors.
+4. Remove the weakest border, joining its two areas into one with their average color; a joined area's border with
+   a third is its two parts' borders with it together. Repeat to one area, recording the order.
+5. Replay the first so-many joins for the number of areas asked. The order is fixed, so the number steps both ways:
+   more areas only ever divide the ones there (tested). With no number asked, joining stops when the weakest border
+   is as strong as the color tolerance.
+6. Reduce the areas' colors: the two nearest become one (their average by area) until the number asked is left, or
+   until the nearest two are further apart than the color tolerance. Touching areas of one color are one area.
+
+The result is a color index for every pixel, which goes on through the same map, crossings, corners and fitting
+as a drawing. Nothing is fitted before the areas are settled: areas are sets of pixels. The areas have no blended
+edge pixels to read, so their borders run along the pixels' own edges (no sub-pixel placing).
+
+What was tried and measured:
+
+- Smoothing every picture. Measured on the eleven drawings with sources (`truth.mjs --all --smooth R,RANGE,PASSES`):
+  the gentlest setting tried (2 px, range 10, one pass) already loses two of the compass's corners and adds an
+  off-edge point on the rocket and a kink on the owl; 3 px, range 20, two passes is worse everywhere (bee: 6 edges
+  bent at meeting points for 1, compass: 8 corners lost). So it is a switch, not a step for every picture.
+- Reducing colors only (smooth, then the palette cut to 8 or 5 colors by joining the nearest): the pumpkin's shaded
+  side goes to the backdrop's color and its lit side splits in bands; 69 to 156 areas, none of them the pumpkin.
+- Joining by border strength alone: the body becomes one area, but its dark side has a weak border with the
+  backdrop and goes with it. By average color alone: bands again. The sum used (step + a quarter of the average
+  difference) keeps the outline and still joins the bands.
+
+The pumpkin (600 x 903): 342 areas after smoothing (875 without); left to itself 96 areas and 17 colors, 729
+points, 13 s in Node (trace 6.6 s, fit 6 s); 30 areas and 6 colors: 398 points; unsimplified it is 14,555 points.
+In the page (headless Chrome, 2 cores) switching Simplify on takes 10 s and each step of Areas or Colors 5 to 6 s.
+
+Not done: the page traces a photograph in full (a minute for the pumpkin) before Simplify can be switched on; it
+could offer it as soon as the first cut shows hundreds of areas. Thin lines are not kept as lines. Borders in a
+simplified picture are placed to the pixel, not finer.
 
 ### Limits and choices worth knowing
 

@@ -10,6 +10,7 @@
 import { premultiply, flatPixels, palette, label, components, MERGE } from './regions.js';
 import { resizeCubicF32 } from './resize.js';
 import { connectedComponents } from './components.js';
+import { simplifySteps } from './simplify.js';
 
 export const UP = 4;      // the map is cut at this many times the source resolution, so edges are sub-pixel accurate
 
@@ -17,10 +18,18 @@ export const UP = 4;      // the map is cut at this many times the source resolu
 //           regions: [{ color, area (source px), background, clear }], cols: palette (premultiplied RGBA) }
 export function partition(rgba, w, h, minPx = 6, soft = false) { const g = partitionSteps(rgba, w, h, minPx, MERGE, soft); let r; while (!(r = g.next()).done); return r.value; }
 // the same as a generator: it yields between steps so a page can stay responsive
-export function* partitionSteps(rgba, w, h, minPx = 6, merge = MERGE, soft = true) {   // merge: the color tolerance (regions.js MERGE); soft: see regions.js label
-  const pm = premultiply(rgba, w, h), core = flatPixels(pm, w, h); yield;
-  const cols = palette(pm, core, w, h, merge); yield;
-  const { lab, sec, t } = label(pm, core, cols, w, h, soft, merge); yield;
+// simplify: { areas, colors } for a picture that is not flat colors (simplify.js); its areas have no blended edge
+// pixels to read, so their borders run along the pixels' own edges
+export function* partitionSteps(rgba, w, h, minPx = 6, merge = MERGE, soft = true, simplify = null) {   // merge: the color tolerance (regions.js MERGE); soft: see regions.js label
+  let cols, lab, sec, t, simplified = null;
+  if (simplify) {
+    simplified = yield* simplifySteps(rgba, w, h, minPx, merge, simplify);
+    ({ cols, lab } = simplified); sec = new Int32Array(w * h).fill(-1); t = new Float64Array(w * h);
+  } else {
+    const pm = premultiply(rgba, w, h), core = flatPixels(pm, w, h); yield;
+    cols = palette(pm, core, w, h, merge); yield;
+    ({ lab, sec, t } = label(pm, core, cols, w, h, soft, merge)); yield;
+  }
   const { region, comps } = components(lab, cols.length, w, h, minPx); yield;
   let mn = Infinity, clear = -1; cols.forEach((c, k) => { if (c[3] < mn) { mn = c[3]; clear = k; } }); if (!(mn < 128)) clear = -1;
   const W = w * UP, H = h * UP, best = new Float32Array(W * H).fill(-1), L = new Int32Array(W * H).fill(-1);
@@ -101,7 +110,7 @@ export function* partitionSteps(rgba, w, h, minPx = 6, merge = MERGE, soft = tru
   }
   const counts = new Float64Array(regions.length); for (let q = 0; q < W * H; q++) if (L[q] >= 0) counts[L[q]]++;
   regions.forEach((r, i) => { r.area = counts[i] / UP / UP; });
-  return { L, W, H, regions, cols };
+  return { L, W, H, regions, cols, simplified: simplified && { areas: simplified.areas, colors: simplified.colors, most: simplified.most } };
 }
 
 // Edges and vertices of a label map. Returns { vertices: [[x, y]] (source px),

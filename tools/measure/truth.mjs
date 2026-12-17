@@ -20,6 +20,7 @@
 // only; nothing in the app does it.
 //   node tools/measure/truth.mjs bee [--svg traced.svg] [--out DIR]
 //   node tools/measure/truth.mjs --all [--out DIR]      one row of figures for every image with a source
+// --smooth RADIUS,RANGE,PASSES smooths each image first (src/trace/smooth.js), to measure what that costs a drawing.
 // --svg scores a given SVG (in image pixels) in place of the app's best fit; --out writes DIR/<name>.truth.svg, the
 // image with the visible edges, the fit and every finding numbered over it. An image without a source (cat) gets the
 // picture score alone.
@@ -31,6 +32,7 @@ import { MERGE } from '../../src/trace/regions.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DEG = Math.PI / 180;
+export let OPTIONS = {};   // trace options for the app's best fit (--smooth RADIUS,RANGE,PASSES)
 export const LIMITS = { off: 1, missed: 1, kink: 12, cusp: 170, near: 2.5, through: 10, far: 120, corner: 1.5 };
 
 // The visible edges of the source: outline samples (every 0.1 px) with the colours either side differing by at
@@ -260,12 +262,12 @@ export function score(T, F, { width = Infinity, height = Infinity } = {}) {
 }
 
 // The app's best fit, as the page makes it for this image.
-export async function bestFitSVG(name) {
+export async function bestFitSVG(name, options = OPTIONS) {
   const { loadImage } = await import('../../test/helpers.mjs');
   const { runSync } = await import('../../src/trace/trace.js');
   const { traceImage, createRegionModel, compute, svgRegions } = await import('../../src/regionmodel.js');
   const { createModel, fitShape, svgOf } = await import('../../src/model.js');
-  const png = await loadImage(name), T = runSync(traceImage(png.rgba, png.width, png.height));
+  const png = await loadImage(name), T = runSync(traceImage(png.rgba, png.width, png.height, options));
   if (T.kind === 'ink') { const M = createModel(T.D, `${name}.png`); for (const s of M.shapes) fitShape(s); return { svg: svgOf(M), width: png.width, height: png.height, at: [T.D.crop.x, T.D.crop.y] }; }
   const M = createRegionModel(T.R, `${name}.png`); for (const f of compute(M)) fitShape(f);
   return { svg: svgRegions(M), width: png.width, height: png.height };
@@ -320,7 +322,8 @@ export async function row(name, out) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const name = process.argv[2] || 'bee', arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
-  const svgFile = arg('--svg'), out = arg('--out'), src = hasSource(name);
+  const svgFile = arg('--svg'), out = arg('--out'), src = hasSource(name), sm = arg('--smooth');
+  if (sm) { const [radius, range, passes] = sm.split(',').map(Number); OPTIONS = { smooth: { radius, range, passes } }; }
   if (name === '--all') {
     const cols = ['name', 'joints', 'mean', 'max', 'off', 'missed', 'kink', 'corner', 'junction', 'through', 'picture', 'far', 'source', 'sourceFar'];
     console.log(cols.map((c, i) => i ? c.padStart(9) : c.padEnd(9)).join(''));

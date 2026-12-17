@@ -33,8 +33,14 @@ every shape is fitted, and you can change and export the result. Nothing is uplo
   point, not along the hook the blend draws.
 - **Made for flat colors, and says so.** A picture saved with lossy compression (a JPEG of a logo) has noise beside
   every edge; it is recognised and its thin shapes keep their own color. A photograph still opens, but its smooth
-  shading comes out as hundreds of ragged areas, and the Source tab then says what the tool is for and that a
-  higher Color tolerance joins similar colors.
+  shading comes out as hundreds of ragged areas, and the Source tab then says what the tool is for and points to
+  Simplify.
+- **Simplify, for photographs and shaded pictures.** Off unless you switch it on in the Source tab. The picture is
+  smoothed in a way that keeps its borders, cut into areas as a drawing is, and then the weakest border between two
+  touching areas is removed, again and again, so a shaded surface becomes one area in its average color. **Areas**
+  says how many to join down to and steps both ways along the same order of joins; **Colors** says how many colors
+  the areas keep (the two nearest become one). Nothing is fitted until the areas are settled. It is a switch
+  because it costs a clean drawing accuracy: measured on the test drawings, even gentle smoothing loses corners.
 - **Joining makes your own shapes.** Pick regions that touch and join them: the new shape is their outline
   together, without the lines between them. The regions stay (hidden, to start with) and can go into other shapes
   too; your shapes can overlap and you decide how they stack. What is fitted follows what is shown: a meeting
@@ -115,8 +121,9 @@ shows its groups side by side.
   *Show* (what is drawn under the vector (none,
   original, or a light grayscale that lets the vector stand out); *Detection:* the noise floor (shown), fit tolerance
   (2.5x the noise floor, with the px next to it: the largest miss a best fit may have), largest corner rounding (12 px:
-  wider is a curve), smallest shape kept (px across; the image's own default) and, for several colors, color
-  tolerance (28). Each has − and + and takes typed values; Reset puts them back. A change redoes only what it needs
+  wider is a curve), minimum detail (the smallest shape kept, px across; the image's own default) and, for several colors, color
+  tolerance (28) and Simplify (off; for photographs, with its Areas and Colors when on). Each number has − and + and
+  takes typed values; Reset puts them back. A change redoes only what it needs
   (fit tolerance: a refit; corner rounding: corners found again, then a refit; the other two: a trace again), 350 ms
   after the last step, and keeps each shape's choices wherever they still apply.
 - **Shapes:**
@@ -252,6 +259,8 @@ Drawn corners and thin tips are checked against the source drawings' own points 
 meeting points of edges that leave one another at a shallow angle (`departures.test.mjs`).
 Pictures with compression noise are checked on rings drawn in the test (`soft.test.mjs`): thin rings keep their
 color, and a clean drawing is labelled exactly as it is without the noise test.
+Simplify is checked on a shaded ball and a flat square drawn in the test (`simplify.test.mjs`): bands without it,
+three areas with it, more areas only ever dividing the ones there, and nothing changed when it is off.
 A refit after a corner change (or a pin, which the fitter still supports though the page no longer offers it), a
 fit done in a worker and the counts below best fit worked out in a worker are checked to be identical to a fresh fit
 on the page. `node tools/make_svg_fixtures.mjs` re-records the best-fit SVGs and the junctions after a deliberate change of rule. `python3 reference/make_fixtures.py`

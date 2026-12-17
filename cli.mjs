@@ -12,7 +12,9 @@
 // strokes that close anti-aliasing seams between touching colors; --stacked uses the old stacked shapes instead.
 // Detection settings (as in the page's Source tab): --fit-tolerance X (x the noise floor, default 2.5),
 // --corner-rounding PX (largest corner rounding, default 12), --smallest PX (smallest shape kept, px across; default:
-// the image's own), --color-tolerance N (multi-color images, default 28).
+// the image's own), --color-tolerance N (multi-color images, default 28). For a photograph or a shaded picture:
+// --simplify (smooth it and join areas across weak borders), with --areas N and --color-count N to say how many areas
+// and colors to keep (default: the picture's own).
 // A working file carries its own export options and detection settings; options given here override them.
 // Images: PNG only (the page also reads anything the browser can decode).
 import fs from 'node:fs';
@@ -28,7 +30,7 @@ const USAGE = `usage: node cli.mjs export IMAGE.png|WORKFILE.json [--settings WO
        node cli.mjs shapes IMAGE.png|WORKFILE.json`;
 
 function parse(argv) {
-  const a = { _: [] }, flags = new Set(['square', 'minify', 'ids', 'stacked', 'open-seams']);
+  const a = { _: [] }, flags = new Set(['square', 'minify', 'ids', 'stacked', 'open-seams', 'simplify']);
   for (let i = 0; i < argv.length; i++) {
     const t = argv[i];
     if (t === '-o') a.out = argv[++i];
@@ -52,7 +54,8 @@ async function main() {
   if (a.settings) choices = readWorkingFile(JSON.parse(fs.readFileSync(a.settings, 'utf8'))).choices;
   if (!isPNG(image.bytes)) throw new Error('only PNG images can be read here');
   const png = await decodePNG(image.bytes, async z => new Uint8Array(zlib.inflateSync(z)));
-  const given = {}; for (const [k, o] of [['fit', 'fit-tolerance'], ['corner', 'corner-rounding'], ['speck', 'smallest'], ['colors', 'color-tolerance']]) if (a[o] != null) given[k] = a[o];
+  const given = {}; for (const [k, o] of [['fit', 'fit-tolerance'], ['corner', 'corner-rounding'], ['speck', 'smallest'], ['colors', 'color-tolerance'], ['areas', 'areas'], ['ncolors', 'color-count']]) if (a[o] != null) given[k] = a[o];
+  if (a.simplify) given.simplify = 1;
   for (const [k, v] of Object.entries(given)) if (!Number.isFinite(+v)) throw new Error(`--${k}: not a number (${v})`);
   const detect = readDetect({ ...(choices && choices.detect || {}), ...given });
   const opts = traceOptions(detect);

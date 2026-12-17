@@ -22,7 +22,7 @@ const inkMiss = M => Math.max(...M.shapes.filter(s => !s.hidden && !(s.ell && s.
 
 test('settings: defaults, clamping, what is saved, what each change needs', () => {
   const d = detectDefaults();
-  assert.deepEqual(d, { fit: 2.5, corner: 12, speck: null, colors: 28 });
+  assert.deepEqual(d, { fit: 2.5, corner: 12, speck: null, colors: 28, simplify: 0, areas: null, ncolors: null });
   assert.deepEqual(traceOptions(d), {}); assert.equal(savedDetect(d), undefined); assert.deepEqual(readDetect(undefined), d); assert.deepEqual(readDetect({}), d);
   assert.equal(clampDetect('fit', 0.2), DETECT.fit.min); assert.equal(clampDetect('fit', 99), DETECT.fit.max); assert.equal(clampDetect('fit', 'x'), 2.5); assert.equal(clampDetect('fit', 2.04), 2);
   assert.equal(clampDetect('corner', 12.6), 13); assert.equal(clampDetect('speck', -3), 0); assert.equal(clampDetect('colors', 1e9), DETECT.colors.max);
@@ -31,6 +31,12 @@ test('settings: defaults, clamping, what is saved, what each change needs', () =
   assert.deepEqual(traceOptions({ ...d, corner: 20, speck: 3, colors: 40 }), { rmax: 20, speckArea: 9, colorTol: 40 });
   assert.equal(detectWork(d, { ...d, fit: 3 }), 'fit'); assert.equal(detectWork(d, { ...d, fit: 3, corner: 8 }), 'corners');
   assert.equal(detectWork(d, { ...d, speck: 2 }), 'trace'); assert.equal(detectWork(d, { ...d, colors: 40 }), 'trace'); assert.equal(detectWork(d, d), '');
+  // simplify (for photographs) and its two numbers: nothing at all unless it is on
+  assert.deepEqual(traceOptions({ ...d, areas: 30, ncolors: 6 }), {}); assert.equal(detectWork(d, { ...d, areas: 30, ncolors: 6 }), '');
+  assert.deepEqual(traceOptions({ ...d, simplify: 1 }), { simplify: { areas: null, colors: null } });
+  assert.deepEqual(traceOptions({ ...d, simplify: 1, areas: 30, ncolors: 6 }), { simplify: { areas: 30, colors: 6 } });
+  assert.equal(detectWork(d, { ...d, simplify: 1 }), 'trace'); assert.equal(detectWork({ ...d, simplify: 1 }, { ...d, simplify: 1, areas: 30 }), 'trace'); assert.equal(detectWork({ ...d, simplify: 1 }, { ...d, simplify: 1, ncolors: 4 }), 'trace');
+  assert.deepEqual(savedDetect({ ...d, simplify: 1, areas: 30 }), { simplify: 1, areas: 30 }); assert.deepEqual(readDetect({ simplify: 1, areas: '30.4', ncolors: 0 }), { ...d, simplify: 1, areas: 30, ncolors: 1 });
 });
 
 test('corners carried to the same place when found again', () => {

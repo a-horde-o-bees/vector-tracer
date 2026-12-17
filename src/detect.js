@@ -10,6 +10,12 @@
 //             this are merged into the color around them (default 6 px of area). null = the image's default. Retrace.
 //   colors  - color tolerance (distance between two flat colors, premultiplied RGBA 0..255 per channel) below which
 //             they are one color (regions.js MERGE). Multi-color images only. Retrace.
+//   simplify - 1 for a picture that is not made of flat colors (a photograph): it is smoothed and its areas are joined
+//             across weak borders before anything is fitted (trace/simplify.js). 0 (the default) leaves it out. Retrace.
+//   areas   - with simplify: how many areas to join down to. null = the picture's own (joined until the weakest
+//             border is as strong as the color tolerance). Retrace.
+//   ncolors - with simplify: how many colors the areas keep. null = the picture's own (the nearest two are made one
+//             until they are further apart than the color tolerance). Retrace.
 import { SETTLE } from './fit.js';
 import { BEND_R } from './prep.js';
 import { MERGE } from './trace/regions.js';
@@ -19,9 +25,12 @@ export const DETECT = {
   corner: { def: BEND_R, min: 1, max: 40, step: 1, dec: 0 },
   speck: { def: null, min: 0, max: 100, step: 0.5, dec: 1 },
   colors: { def: MERGE, min: 2, max: 150, step: 2, dec: 0 },
+  simplify: { def: 0, min: 0, max: 1, step: 1, dec: 0 },
+  areas: { def: null, min: 1, max: 5000, step: 1, dec: 0 },
+  ncolors: { def: null, min: 1, max: 64, step: 1, dec: 0 },
 };
-export const DETECT_KEYS = ['fit', 'corner', 'speck', 'colors'];
-export const detectDefaults = () => ({ fit: DETECT.fit.def, corner: DETECT.corner.def, speck: null, colors: DETECT.colors.def });
+export const DETECT_KEYS = ['fit', 'corner', 'speck', 'colors', 'simplify', 'areas', 'ncolors'];
+export const detectDefaults = () => ({ fit: DETECT.fit.def, corner: DETECT.corner.def, speck: null, colors: DETECT.colors.def, simplify: 0, areas: null, ncolors: null });
 
 // a value for one setting: a number, clamped and rounded to its step's decimals; NaN or absent gives the default
 export function clampDetect(k, v) {
@@ -49,11 +58,14 @@ export function traceOptions(d) {
   if (d.corner !== DETECT.corner.def) o.rmax = d.corner;
   if (d.speck !== null && d.speck !== undefined) o.speckArea = d.speck * d.speck;
   if (d.colors !== DETECT.colors.def) o.colorTol = d.colors;
+  if (d.simplify) o.simplify = { areas: d.areas ?? null, colors: d.ncolors ?? null };
   return o;
 }
-// which kind of work a change needs: 'trace' (smallest shape, colors), 'corners' (corner rounding), 'fit', or ''
+// which kind of work a change needs: 'trace' (smallest shape, colors, simplify and its numbers), 'corners' (corner
+// rounding), 'fit', or ''
 export function detectWork(from, to) {
-  if (from.speck !== to.speck || from.colors !== to.colors) return 'trace';
+  if (from.speck !== to.speck || from.colors !== to.colors || !!from.simplify !== !!to.simplify) return 'trace';
+  if (to.simplify && (from.areas !== to.areas || from.ncolors !== to.ncolors)) return 'trace';
   if (from.corner !== to.corner) return 'corners';
   return from.fit !== to.fit ? 'fit' : '';
 }

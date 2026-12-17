@@ -71,6 +71,7 @@ async function decode(bytes, type) {
 }
 const MAX_PX = 4096 * 4096;
 const MANY_AREAS = 300;   // more areas of color than this and the picture is probably not flat artwork
+let manyNote = false;     // the work note is the one about many areas (so a retrace may replace or clear it)
 function showError(msg) {
   hidePreview();
   if (M) $('workNote').textContent = msg; else { $('drop').hidden = false; $('dropErr').hidden = false; $('dropErr').textContent = msg; }
@@ -167,7 +168,10 @@ function start(T, saved, detect, old = null) {
   }
   note = [note, pinNote(pinsIn(saved))].filter(Boolean).join(' ');
   // a photograph or a textured picture comes out as hundreds of small areas: say what the tool is for and what helps
-  if (RM && !old && M.R.regions.length > MANY_AREAS) note = [note, `This picture has ${M.R.regions.length} areas of color, which is what a photograph or a textured picture gives. ${APP_NAME} is made for artwork in flat colors. A higher Color tolerance (below) joins similar colors.`].filter(Boolean).join(' ');
+  const many = RM && M.R.regions.length > MANY_AREAS ? `This picture has ${M.R.regions.length} areas of color, which is what a photograph or a textured picture gives. ${APP_NAME} is made for artwork in flat colors. Simplify (below) is for such pictures: it smooths the picture and joins areas across weak borders.` : '';
+  if (!old) note = [note, many].filter(Boolean).join(' ');
+  else if (manyNote) $('workNote').textContent = many;   // traced again: the note about its many areas follows what it has now
+  manyNote = !!many && (!old || manyNote);
   const D = M.D;
   targets = new Set([ALL]); sel = null; selLine = null;
   if (old) {   // keep what was selected, where it is still there
@@ -691,19 +695,25 @@ $('resetLayout').onclick = () => dock.reset();
 // last one, so stepping quickly makes one refit; a change while one is under way joins it or starts it over.
 let detectTimer = null, detectT = 0;
 const speckDefault = () => M ? Math.sqrt(RM ? M.R.speckArea : M.D.speckArea) : null;
-const dShown = k => k === 'speck' && want.speck === null ? speckDefault() : want[k];
+const simplified = () => M && RM && M.R.simplified || null;   // the numbers the simplify step used for the picture shown
+const dShown = k => k === 'speck' && want.speck === null ? speckDefault() : k === 'areas' && want.areas === null ? (simplified() || {}).areas ?? null
+  : k === 'ncolors' && want.ncolors === null ? (simplified() || {}).colors ?? null : want[k];
+const dMax = k => k === 'areas' && simplified() ? simplified().most : DETECT[k].max;
 const fmt = (k, v) => v === null || v === undefined ? '–' : (+v).toFixed(DETECT[k].dec);
 function renderDetect() {
   $('detectGroup').hidden = !M; if (!M) return;
   $('dNoise').textContent = M.noise.toFixed(2);
   for (const k of DETECT_KEYS) {
     const inp = $(`d-${k}`), S = DETECT[k], v = dShown(k), set = k === 'speck' ? want.speck !== null : want[k] !== S.def;
+    if (inp.type === 'checkbox') { inp.checked = !!want[k]; continue; }
     if (document.activeElement !== inp) inp.value = fmt(k, v);
     inp.classList.toggle('set', set);
-    const box = inp.closest('.step'); box.querySelector('[data-d="-1"]').disabled = v <= S.min; box.querySelector('[data-d="1"]').disabled = v >= S.max;
+    const box = inp.closest('.step'); box.querySelector('[data-d="-1"]').disabled = v === null || v <= S.min; box.querySelector('[data-d="1"]').disabled = v === null || v >= dMax(k);
   }
   $('dFitPx').textContent = (want.fit * M.noise).toFixed(2);
-  $('dColorsL').hidden = $('dColorsW').hidden = !RM;
+  $('dColorsL').hidden = $('dColorsW').hidden = $('dSimplifyL').hidden = $('dSimplifyW').hidden = !RM;
+  $('dAreasL').hidden = $('dAreasW').hidden = $('dNcolorsL').hidden = $('dNcolorsW').hidden = !RM || !want.simplify;
+  $('dAreasMost').textContent = simplified() ? simplified().most : '–';
   $('dSpeckL').title = RM ? 'Specks smaller than this join the color around them' : 'Shapes smaller than this start hidden';
   $('dReset').disabled = sameDetect(want, detectDefaults());
 }
@@ -711,7 +721,7 @@ function renderDetect() {
 // the image's own default is the default (so stepping back lands on it exactly)
 function detectSet(k, v) {
   if (k === 'speck') { const d = speckDefault(); v = clampDetect(k, v); if (Math.abs(v - d) < DETECT.speck.step / 2) v = null; }
-  else v = clampDetect(k, v);
+  else { v = clampDetect(k, v); if (v !== null && k === 'areas') v = Math.min(v, dMax(k)); }
   if (want[k] === v) { renderDetect(); return; }
   want[k] = v; renderDetect(); detectSoon();
 }
@@ -756,13 +766,19 @@ function retrace(d, saved = null) {
   };
   setTimeout(step, 0);
 }
+// one step up or down from the value shown. Areas go by a fifth of what is there (at least one), so a picture of a
+// hundred areas is not a hundred presses from ten.
+const stepped = (k, dir) => { const v = +dShown(k); return k === 'areas' ? (dir > 0 ? Math.max(v + 1, Math.round(v * 1.25)) : Math.min(v - 1, Math.round(v / 1.25))) : v + dir * DETECT[k].step; };
 $('detect').addEventListener('click', e => { const b = e.target.closest('button[data-d]'); if (!b || !M) return;
-  const k = b.closest('.step').dataset.k; detectSet(k, +dShown(k) + +b.dataset.d * DETECT[k].step); });
+  const k = b.closest('.step').dataset.k; detectSet(k, stepped(k, +b.dataset.d)); });
 $('detect').addEventListener('change', e => { const k = e.target.id && e.target.id.startsWith('d-') ? e.target.id.slice(2) : null; if (!k || !M) return;
-  const v = e.target.value.trim().replace(',', '.'); if (v === '' || !Number.isFinite(+v)) { e.target.value = fmt(k, dShown(k)); return; } detectSet(k, +v); e.target.value = fmt(k, dShown(k)); });
-$('detect').addEventListener('keydown', e => { const k = e.target.id && e.target.id.startsWith('d-') ? e.target.id.slice(2) : null; if (!k || !M) return;
+  if (e.target.type === 'checkbox') { detectSet(k, e.target.checked ? 1 : 0); return; }
+  const v = e.target.value.trim().replace(',', '.');
+  if (v === '' && DETECT[k].def === null && k !== 'speck') { detectSet(k, null); e.target.value = fmt(k, dShown(k)); return; }   // emptied: back to the picture's own
+  if (v === '' || !Number.isFinite(+v)) { e.target.value = fmt(k, dShown(k)); return; } detectSet(k, +v); e.target.value = fmt(k, dShown(k)); });
+$('detect').addEventListener('keydown', e => { const k = e.target.id && e.target.id.startsWith('d-') ? e.target.id.slice(2) : null; if (!k || !M || e.target.type === 'checkbox') return;
   if (e.key === 'Enter') { e.target.blur(); return; }
-  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); detectSet(k, +dShown(k) + (e.key === 'ArrowUp' ? 1 : -1) * DETECT[k].step); e.target.value = fmt(k, dShown(k)); } });
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); if (dShown(k) !== null) detectSet(k, stepped(k, e.key === 'ArrowUp' ? 1 : -1)); e.target.value = fmt(k, dShown(k)); } });
 $('dReset').onclick = () => { if (!M) return; want = detectDefaults(); renderDetect(); detectSoon(0); };
 
 // ================= the Shapes tab =================

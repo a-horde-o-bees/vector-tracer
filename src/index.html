@@ -58,10 +58,16 @@
         <div class="step" data-k="fit"><button class="small" data-d="-1" aria-label="Lower the fit tolerance">−</button><input type="text" inputmode="decimal" id="d-fit" autocomplete="off"><button class="small" data-d="1" aria-label="Raise the fit tolerance">+</button><span class="unit">× noise = <span id="dFitPx">–</span> px</span></div>
         <label class="lbl" for="d-corner" title="A rounding wider than this is a curve, not a corner">Largest corner rounding</label>
         <div class="step" data-k="corner"><button class="small" data-d="-1" aria-label="Smaller corner rounding">−</button><input type="text" inputmode="decimal" id="d-corner" autocomplete="off"><button class="small" data-d="1" aria-label="Larger corner rounding">+</button><span class="unit">px</span></div>
-        <label class="lbl" for="d-speck" id="dSpeckL" title="Shapes smaller than this start hidden">Smallest shape kept</label>
+        <label class="lbl" for="d-speck" id="dSpeckL" title="Shapes smaller than this start hidden">Minimum detail</label>
         <div class="step" data-k="speck"><button class="small" data-d="-1" aria-label="Keep smaller shapes">−</button><input type="text" inputmode="decimal" id="d-speck" autocomplete="off"><button class="small" data-d="1" aria-label="Keep only larger shapes">+</button><span class="unit">px across</span></div>
         <label class="lbl" for="d-colors" id="dColorsL" title="How different two colors must be to stay apart">Color tolerance</label>
         <div class="step" data-k="colors" id="dColorsW"><button class="small" data-d="-1" aria-label="Lower the color tolerance">−</button><input type="text" inputmode="decimal" id="d-colors" autocomplete="off"><button class="small" data-d="1" aria-label="Raise the color tolerance">+</button></div>
+        <span class="lbl" id="dSimplifyL" title="For a photograph or a shaded picture: smooths it, then joins areas where the border between them is weak">Simplify</span>
+        <label class="chk" id="dSimplifyW" title="For a photograph or a shaded picture: smooths it, then joins areas where the border between them is weak"><input type="checkbox" id="d-simplify"> for photographs</label>
+        <label class="lbl" for="d-areas" id="dAreasL" title="How many areas the picture is joined down to. Fewer joins more of them; more brings them back">Areas</label>
+        <div class="step" data-k="areas" id="dAreasW"><button class="small" data-d="-1" aria-label="Fewer areas">−</button><input type="text" inputmode="numeric" id="d-areas" autocomplete="off"><button class="small" data-d="1" aria-label="More areas">+</button><span class="unit">of <span id="dAreasMost">–</span></span></div>
+        <label class="lbl" for="d-ncolors" id="dNcolorsL" title="How many colors the areas keep. Fewer makes the nearest colors one">Colors</label>
+        <div class="step" data-k="ncolors" id="dNcolorsW"><button class="small" data-d="-1" aria-label="Fewer colors">−</button><input type="text" inputmode="numeric" id="d-ncolors" autocomplete="off"><button class="small" data-d="1" aria-label="More colors">+</button></div>
       </div>
       <div class="note" id="detectNote"></div>
     </div>

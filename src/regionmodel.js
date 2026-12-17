@@ -26,6 +26,7 @@
 //
 // No DOM here: the page (src/app.js) and the command line use it.
 import { partitionSteps, planarMap, UP } from './trace/planar.js';
+import { smooth as smoothImage } from './trace/smooth.js';
 import { junctionData, trace } from './trace/trace.js';
 import { analyseSteps } from './trace/regions.js';
 import { prepare, prepareOpen, junctions, shapeNoise, endDirection, resample, smooth, round2, STEP, PREP } from './prep.js';
@@ -53,6 +54,8 @@ const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-12 ? [x / l, 
 // One flat ink on transparency (or dark on light) is traced as ink, exactly as before (src/trace/trace.js);
 // anything with several flat colors becomes a map of regions. Returns { kind: 'ink', D } or { kind: 'regions', R }.
 export function* traceImage(rgba, W, H, options = {}) {
+  if (options.smooth) { rgba = smoothImage(rgba, W, H, options.smooth); yield; }   // the measuring tool's (tools/measure/truth.mjs --smooth)
+  if (options.simplify) return { kind: 'regions', R: yield* traceRegions(rgba, W, H, options) };
   if (options.channel && options.channel !== 'auto') return { kind: 'ink', D: yield* trace(rgba, W, H, options) };
   const an = yield* analyseSteps(rgba, W, H), opaque = an.cols.filter(c => c[3] >= 128).length;
   if (!(an.clear >= 0 && opaque === 1) && an.comps.length && !options.stacked) return { kind: 'regions', R: yield* traceRegions(rgba, W, H, options) };
@@ -71,7 +74,8 @@ export function* traceImage(rgba, W, H, options = {}) {
 // colorTol (regions.js MERGE unless given), the page's detection settings (src/detect.js)
 export function* traceRegions(rgba, W, H, options = {}) {
   const speckArea = options.speckArea != null ? options.speckArea : SPECK_PX;
-  const P = yield* (options.colorTol != null ? partitionSteps(rgba, W, H, speckArea, options.colorTol) : partitionSteps(rgba, W, H, speckArea)), G = planarMap(P.L, P.W, P.H); yield;
+  const P = yield* (options.simplify ? partitionSteps(rgba, W, H, speckArea, options.colorTol != null ? options.colorTol : undefined, true, options.simplify)
+    : options.colorTol != null ? partitionSteps(rgba, W, H, speckArea, options.colorTol) : partitionSteps(rgba, W, H, speckArea)), G = planarMap(P.L, P.W, P.H); yield;
   const regs = P.regions, bgR = regs.findIndex(r => r.background);
   // the canvas: the whole image, or (on transparency) the area around the colored regions as the ink path crops it
   let x0 = 0, y0 = 0, x1 = W, y1 = H;
@@ -137,7 +141,7 @@ export function* traceRegions(rgba, W, H, options = {}) {
     const v = shapeNoise(round2(smooth(resample(loopPts(edges, c.h))))); if (v !== null) rough.push(v); yield;
   }
   const noise = rough.length ? npMedian(rough) : 0.15;
-  return { w, h, crop: { x: x0, y: y0, w, h }, palette, background, noise, regions, edges, vertices, through, corners: tips.corners, L: P.L, LW: P.W, LH: P.H, bgRegion: bgR, speckArea,
+  return { w, h, crop: { x: x0, y: y0, w, h }, palette, background, noise, regions, edges, vertices, through, corners: tips.corners, L: P.L, LW: P.W, LH: P.H, bgRegion: bgR, speckArea, simplified: P.simplified,
     rgba: cropRGBA(rgba, W, x0, y0, w, h) };
 }
 // G's edge i as points leaving its a end (atA) or its b end
