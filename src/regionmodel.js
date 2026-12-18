@@ -38,6 +38,7 @@ import { EXPORT_DEFAULTS, okHex, r2, num } from './svg.js';
 import { readRaster } from './raster.js';
 import { resolveShallow } from './trace/shallow.js';
 import { sharpenCorners } from './trace/tips.js';
+import { placeEdges } from './trace/subpixel.js';
 import { outward, pairUp, across, sideCurve, bridge, onThrough, crossingAt, placeAt, cleanFrom, CROSS_LEN, BRIDGE_LEN, SKIP, MOVE_PX, FIT_PX } from './trace/crossings.js';
 
 export const MERGE_PX = 1.5;      // meeting points this close (straight-line distance, px) and joined by an edge
@@ -140,6 +141,15 @@ export function* traceRegions(rgba, W, H, options = {}) {
     const v = shapeNoise(round2(smooth(resample(loopPts(edges, c.h))))); if (v !== null) rough.push(v); yield;
   }
   const noise = rough.length ? npMedian(rough) : 0.15;
+  // Then each edge's dots are placed from the pixels' blend, finer than the map's grid (subpixel.js). This comes
+  // after the noise floor, which stands for how finely the map reads an edge: every tolerance downstream is set
+  // against it (a fit good to it, a corner sharper than it). Read on the placed dots it would come out higher, not
+  // lower: most of it is the measure's own window fits against samples 0.5 px apart, and a straighter line has
+  // fewer samples. And it comes after the map's own work on its lines (shallow crossings, tips, lines run on through
+  // a meeting point), which reads the lines as the map drew them: run on placed dots, the compass's star lost the
+  // circle running through its inner meeting points.
+  placeEdges(edges, r => P.cols[regs[r].color], { rgba, w: W, h: H, x0, y0 });
+  for (const e of edges) e.len = elen(Array.from({ length: e.pts.length / 2 }, (_, i) => [e.pts[2 * i], e.pts[2 * i + 1]]));
   return { w, h, crop: { x: x0, y: y0, w, h }, palette, background, noise, regions, edges, vertices, through, corners: tips.corners, L: P.L, LW: P.W, LH: P.H, bgRegion: bgR, speckArea, simplified: P.simplified,
     rgba: cropRGBA(rgba, W, x0, y0, w, h) };
 }

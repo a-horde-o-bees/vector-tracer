@@ -302,7 +302,9 @@ export function noiseFloor(outlines) {
 // several (the two corners of a short cap), so it is skipped. The wider the rounding, the straighter the sides
 // must be: past a mean radius of BEND_RS px the allowed side turn shrinks in proportion (a rounded corner between
 // nearly straight sides is still a corner; the tighter ends of an oval or a squarish counter are not), and a
-// stretch whose mean radius is over rmax px is part of a curve, whatever its sides do. rmax belongs to the drawing
+// stretch whose rounding is over rmax px is part of a curve, whatever its sides do (its rounding: its mean radius once
+// the 2 BEND_H samples over which the chords spread even a sharp turn are left out; with them a 25 degree corner
+// could not be told from a curve on a picture of 300 px, where rmax is 7.5). rmax belongs to the drawing
 // (roundingPx: a share of its size). BEND_RS stays in px: below it the sides are a few px long and their turn is
 // read no better than that, so they are allowed more (taken in proportion to rmax it gave the cat's nose a corner where
 // the bulb meets the neck on one side only).
@@ -347,7 +349,9 @@ export function bends(p, open = false, rmax = BEND_R) {
     for (let i = lo; i <= hi; i++) {
       const T = Th(i + s) - Th(i - s), aT = Math.abs(T);
       const R = 2 * s * STEP / (aT * DEG);   // the stretch's mean radius, px
-      if (aT < BEND_TURN || R > rmax) continue;
+      // (read with chords 2 BEND_H samples long, a sharp turn is spread over that much of the stretch: what is left
+      // is the rounding)
+      if (aT < BEND_TURN || Math.max(0, s - BEND_H) * 2 * STEP / (aT * DEG) > rmax) continue;
       const side = Math.max(Math.abs(Th(i - s) - Th(i - s - L)), Math.abs(Th(i + s + L) - Th(i + s)));
       if (side > BEND_SIDE * Math.min(1, BEND_RS / R) * aT) continue;
       cand.push([aT - side, i, T, side / aT]);

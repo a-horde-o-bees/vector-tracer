@@ -8,7 +8,8 @@
 //   missed     - visible source edge further than 1 px from the fitted outlines (a corner cut off, a feature lost)
 //   kink       - a corner in the fit (over 12 degrees) where the source edge is smooth (turns by no more than that at
 //                one point) and no junction is near (not the point of a sliver, where the fit's line turns straight
-//                back: that is two edges meeting, judged by off/missed)
+//                back: that is two edges meeting, judged by off/missed), nor the end of an edge where it goes from
+//                sight under a shape of the same color (there the outline seen ends, however sharply)
 //   corner     - a corner drawn in the source (its outline turns by over 20 degrees at one point, in plain sight) that
 //                the fit has no corner at
 //   junction   - a junction the fit has no corner at
@@ -110,6 +111,11 @@ export function truthOf(name, { step = 0.1, meta = metaOf(name) } = {}) {
     const along = d => { for (let j = 1; j < n / 2; j++) { const r = get(c.k + d * j); if (Math.hypot(r.x - q.x, r.y - q.y) >= 1) return r; } return q; };
     if (!along(-1).vis || !along(1).vis) continue;
     if (!corners.some(d => Math.hypot(d.x - q.x, d.y - q.y) < 1)) corners.push({ x: q.x, y: q.y, turn: c.turn, name: o.name });
+  }
+  // Where an edge goes from sight the outline seen ends, and a fit may turn there as sharply as it likes (where the
+  // shape over it is of another color this is a junction too).
+  for (const o of lines) for (let k = 0; k < o.length; k++) {
+    const q = o[k], r = o[(k + 1) % o.length]; if ((k + 1 < o.length || o.closed) && q.vis !== r.vis) { const v = q.vis ? q : r; turns.push({ x: v.x, y: v.y, turn: 180 }); }
   }
   return { name, lines, junctions: real, corners, turns, step };
 }

@@ -281,7 +281,8 @@ part of a pixel and mirrored, to show where a rule depends on the picture's size
   run on through a meeting point, past where the colors blend; `strip.js` reads the two edges of a strip too thin
   for the map from its pixels; `shallow.js` rebuilds crossings at a shallow angle, the thin lenses between them, and slivers between edges that
   leave a meeting point close together;
-  `tips.js` finds drawn corners and sharp tips where their two edges meet and divides the line there)
+  `tips.js` finds drawn corners and sharp tips where their two edges meet and divides the line there;
+  `subpixel.js` then places each line's dots from the blend of its two colors, finer than the map's grid)
 - `src/regionmodel.js`: the regions model (shown lines, meeting points, joining, shared fits, SVG, working file)
 - `src/raster.js`: image export settings, the output box and where the artwork goes in it; `src/name.js`: the
   product name

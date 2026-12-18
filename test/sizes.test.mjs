@@ -15,10 +15,10 @@ const SIZES = [0.75, 1, 1.5];
 // junctions found at one size and missed at a larger one; never: found at no size; moved, mirrored: found or missed
 // differently in that view than at 1x.
 const HELD = {
-  airplane: { findings: [5, 0, 4, 1, 0], lost: 0, never: 0, moved: 0, mirrored: 0 },
+  airplane: { findings: [6, 0, 0, 1, 0], lost: 0, never: 0, moved: 0, mirrored: 0 },
   house:    { findings: [0, 0, 0, 0, 0], lost: 0, never: 0, moved: 0, mirrored: 0 },
-  owl:      { findings: [0, 0, 2, 2, 0], lost: 2, never: 0, moved: 1, mirrored: 0 },
-  umbrella: { findings: [0, 0, 4, 1, 0], lost: 0, never: 0, moved: 0, mirrored: 0 },
+  owl:      { findings: [0, 0, 0, 0, 0], lost: 0, never: 0, moved: 0, mirrored: 0 },
+  umbrella: { findings: [0, 0, 0, 0, 0], lost: 0, never: 0, moved: 0, mirrored: 0 },
 };
 
 test('the views are each size, then the middle one moved and mirrored', () => {
