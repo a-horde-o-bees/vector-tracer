@@ -1,9 +1,10 @@
-// Stripes squeezed finer than the pixels (squeeze.js). The rings (sixteen whole rings round a dot: 17 regions) and the
-// coil (one arm coiled seven times round: 2 regions, the arm and the ground) look alike wherever their bands are
-// pressed together; only how the bands come into the squeeze tells them apart. Drawn at three quarters of their size
-// their bands there are under a pixel wide and the pixels show a pattern of their own (moire), which the fine map
-// alone reads as joined and cut bands; at their size, moved by part of a pixel, the fine map reads them itself and is
-// kept. At half their size the bands come in too fine to pair, and the squeeze is left as read (not held here).
+// Stripes squeezed finer than the pixels (squeeze.js), and thin bands (below). The rings (sixteen whole rings round a
+// dot: 17 regions) and the coil (one arm coiled seven times round: 2 regions, the arm and the ground) look alike
+// wherever their bands are pressed together; only how the bands come into the squeeze tells them apart. Drawn at
+// three quarters of their size their bands there are under a pixel wide and the pixels show a pattern of their own
+// (moire), which the fine map alone reads as joined and cut bands; at their size, moved by part of a pixel, the fine
+// map reads them itself and is kept. At half their size the bands come in too fine to pair, and the squeeze is left
+// as read (not held here).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,6 +25,15 @@ for (const [name, n] of [['rings', 17], ['coil', 2]]) {
   test(`${name}: ${n} regions at three quarters of its size, through the moire`, () => assert.equal(regions(picture(name, 0.75)), n));
   test(`${name}: ${n} regions at its size moved by part of a pixel`, () => assert.equal(regions(picture(name, 1, [0.3, 0.7])), n));
 }
+
+// Thin bands (planar.js thinBands): the twist's rounded squares are each turned until the gap to the next pinches,
+// from 3.5 px outside to 0.12 px inside, so no pixel holds mostly the band there. Connected (pinch 1, the default),
+// every band the pixels show is drawn on through its pinch, and the 20 squares and the ground are 21 regions; as claws
+// (pinch 0) a band ends in points where it gets under half a pixel, the two sides of it join, and there are fewer.
+test('twist: 21 regions connected, fewer as claws, moved by part of a pixel', () => {
+  const img = picture('twist', 1, [0.3, 0.7]), at = p => runSync(partitionSteps(img.rgba, img.width, img.height, 6, undefined, true, null, p)).regions.length;
+  assert.equal(at(1), 21); assert.ok(at(0.5) < 21 && at(0) < at(0.5), 'fewer the nearer claws');
+});
 
 test('a drawing of shapes wider than its blends has no squeeze', async () => {
   const { loadImage } = await import('./helpers.mjs'), { premultiply, flatPixels, palette, MERGE } = await import('../src/trace/regions.js');

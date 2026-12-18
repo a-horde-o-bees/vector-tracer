@@ -17,7 +17,12 @@
 //             border is six tenths as strong as the color tolerance). Retrace.
 //   ncolors - with simplify: how many colors the areas keep. null = the picture's own (the nearest two are made one
 //             until they are further apart than the color tolerance). Retrace.
+//   pinch   - where bands narrow past what the pixels can show (planar.js PINCH): 0 draws claws (a band ends in a
+//             point where it gets under half a pixel wide; stripes too fine for the pixels are left as read), 1 (the
+//             default) connects (every thin band the pixels show is drawn, and too-fine stripes are carried through
+//             where their edges come in). Regions only. Retrace.
 import { SETTLE } from './fit.js';
+import { PINCH } from './trace/planar.js';
 import { ROUNDING } from './prep.js';
 import { MERGE } from './trace/regions.js';
 
@@ -29,9 +34,10 @@ export const DETECT = {
   simplify: { def: 0, min: 0, max: 1, step: 1, dec: 0 },
   areas: { def: null, min: 1, max: 5000, step: 1, dec: 0 },
   ncolors: { def: null, min: 1, max: 64, step: 1, dec: 0 },
+  pinch: { def: PINCH, min: 0, max: 1, step: 0.05, dec: 2 },
 };
-export const DETECT_KEYS = ['fit', 'rounding', 'speck', 'colors', 'simplify', 'areas', 'ncolors'];
-export const detectDefaults = () => ({ fit: DETECT.fit.def, rounding: DETECT.rounding.def, speck: null, colors: DETECT.colors.def, simplify: 0, areas: null, ncolors: null });
+export const DETECT_KEYS = ['fit', 'rounding', 'speck', 'colors', 'simplify', 'areas', 'ncolors', 'pinch'];
+export const detectDefaults = () => ({ fit: DETECT.fit.def, rounding: DETECT.rounding.def, speck: null, colors: DETECT.colors.def, simplify: 0, areas: null, ncolors: null, pinch: DETECT.pinch.def });
 
 // a value for one setting: a number, clamped and rounded to its step's decimals; NaN or absent gives the default
 export function clampDetect(k, v) {
@@ -60,12 +66,13 @@ export function traceOptions(d) {
   if (d.speck !== null && d.speck !== undefined) o.speckArea = d.speck * d.speck;
   if (d.colors !== DETECT.colors.def) o.colorTol = d.colors;
   if (d.simplify) o.simplify = { areas: d.areas ?? null, colors: d.ncolors ?? null };
+  if (d.pinch !== undefined && d.pinch !== DETECT.pinch.def) o.pinch = d.pinch;
   return o;
 }
-// which kind of work a change needs: 'trace' (smallest shape, colors, simplify and its numbers), 'corners' (corner
-// rounding), 'fit', or ''
+// which kind of work a change needs: 'trace' (smallest shape, colors, simplify and its numbers, pinch), 'corners'
+// (corner rounding), 'fit', or ''
 export function detectWork(from, to) {
-  if (from.speck !== to.speck || from.colors !== to.colors || !!from.simplify !== !!to.simplify) return 'trace';
+  if (from.speck !== to.speck || from.colors !== to.colors || !!from.simplify !== !!to.simplify || from.pinch !== to.pinch) return 'trace';
   if (to.simplify && (from.areas !== to.areas || from.ncolors !== to.ncolors)) return 'trace';
   if (from.rounding !== to.rounding) return 'corners';
   return from.fit !== to.fit ? 'fit' : '';

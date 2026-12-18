@@ -600,7 +600,7 @@ async def main():
         await q.goto(page_url('cat.html')); await q.evaluate('localStorage.clear()'); await q.reload(); await settled(q)
         base = open(os.path.join(ROOT, 'test/fixtures/cat.baseline.svg')).read()
         await q.click('#tab-source'); await q.wait_for_selector('#detectGroup', state='visible')   # the panel shows a moment after its tab is clicked
-        check(await q.is_visible('#detectGroup') and await q.is_hidden('#d-colors') and await q.is_disabled('#dReset'), 'Detection group; no color tolerance on one ink; Reset off at the defaults')
+        check(await q.is_visible('#detectGroup') and await q.is_hidden('#d-colors') and await q.is_hidden('#d-pinch') and await q.is_disabled('#dReset'), 'Detection group; no color tolerance or pinch points on one ink; Reset off at the defaults')
         vals = [await q.input_value(f'#d-{k}') for k in ('fit', 'rounding', 'speck')]
         check(vals == ['2.5', '2.5', '4.7'] and await q.inner_text('#dNoise') == '0.16' and await q.inner_text('#dFitPx') == '0.40', f'defaults shown ({vals}, noise {await q.inner_text("#dNoise")} px)')
         timing = {}
@@ -702,6 +702,11 @@ async def main():
         note = await q.inner_text('#detectNote'); n1 = len(await objs(q))
         check(n1 != n_obj and 'regions changed' in note, f'color tolerance 120: {n1} regions (was {n_obj}); "{note}"')
         await change(lambda: q.click('#dReset'), 'bee reset'); check(await q.evaluate('window.__svg()') == bee0, 'Reset: the bee as before')
+        # Pinch points: a slider from claws (0) to connect (1, the default); a change traces again
+        check(await q.is_visible('#d-pinch') and await q.input_value('#d-pinch') == '1', 'Pinch points shown, at connect')
+        await change(lambda: q.fill('#d-pinch', '0'), 'bee pinch 0 (trace again)')
+        check((await q.evaluate('window.__detect()'))['applied']['pinch'] == 0 and not await q.is_disabled('#dReset'), 'Pinch points at claws: traced again with it')
+        await change(lambda: q.click('#dReset'), 'bee reset after pinch'); check(await q.evaluate('window.__svg()') == bee0 and await q.input_value('#d-pinch') == '1', 'Reset: back at connect, the bee as before')
         # Simplify (for photographs): off, with its two numbers hidden; on, the picture is traced again and they show
         check(await q.is_visible('#d-simplify') and not await q.is_checked('#d-simplify') and await q.is_hidden('#d-areas') and await q.is_hidden('#d-ncolors'), 'Simplify off; Areas and Colors hidden')
         await change(lambda: q.check('#d-simplify'), 'bee simplify on (trace again)')

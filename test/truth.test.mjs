@@ -11,7 +11,7 @@ const READ = {
   airplane: [14, 4], bee: [28, 0], compass: [8, 12], gear: [0, 16], house: [14, 19], key: [0, 7],
   owl: [19, 10], rainbow: [10, 14], rocket: [8, 9], sailboat: [8, 12], umbrella: [8, 2],
   // the op-art drawings (tools/make_opart.mjs)
-  blobs: [67, 52], coil: [0, 4], colortunnel: [21, 0], colorwaves: [56, 58], rings: [0, 0], spiral: [43, 37],
+  blobs: [67, 52], coil: [0, 4], colortunnel: [21, 0], colorwaves: [56, 58], rings: [0, 0], spiral: [43, 37], twist: [20, 0],
 };
 
 // The best fit's figures, held where they stand, so a change that makes any of them worse fails here. A change that
@@ -37,6 +37,9 @@ const HELD = {
   colorwaves:  { mean: 0.079, max: 0.35, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 1.865, far: 191 },
   rings:       { mean: 0.026, max: 0.05, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.449, far: 0 },
   spiral:      { mean: 0.059, max: 1.38, off: 6, missed: 0, kink: 0, corner: 0, junction: 4, through: 2, picture: 2.264, far: 316 },
+  // the twist pinches past what the pixels show: its innermost gaps (under a third of a pixel) end in claws, which the
+  // source counts as edges missed and bends
+  twist:       { mean: 0.082, max: 0.43, off: 0, missed: 20, kink: 13, corner: 0, junction: 0, through: 0, picture: 3.404, far: 811 },
 };
 // Room for the last digit: the figures above are rounded.
 const SLACK = { mean: 0.002, max: 0.02, picture: 0.005 };

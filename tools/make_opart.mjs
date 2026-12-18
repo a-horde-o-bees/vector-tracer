@@ -87,6 +87,26 @@ const DESIGNS = {
       return [pathEl('#111', band(t => E(0)(T * t), t => E(1)(T * t), 56))];
     },
   },
+  // Rounded squares one inside the next, black and white in turn, each a tenth smaller than the one outside it and
+  // turned until its narrowest gap to it is a set width: 3.5 px between the outer two, falling steadily to 0.12 px
+  // between the inner two. Every band is whole (a shape with a hole) and narrows gradually to its pinch and widens
+  // again, so one picture shows how fine a pinch can be and still be read, and what the tracer does past that.
+  twist: {
+    what: 'rounded squares one inside the next, each turned until its gap to the next pinches, from 3.5 px outside to 0.12 px inside',
+    shapes() {
+      const N = 20, r = 0.9, M = 1440, rho = (a, p) => a / Math.pow(Math.cos(p) ** 4 + Math.sin(p) ** 4, 1 / 4);
+      const pts = (a, th) => Array.from({ length: M }, (_, i) => { const p = TAU * i / M, q = rho(a, p - th); return [q * Math.cos(p), q * Math.sin(p)]; });
+      const gap = (a1, t1, a2, t2) => { const A = pts(a1, t1), B = pts(a2, t2); let m = Infinity;
+        for (let i = 0; i < M; i++) for (let d = -60; d <= 60; d++) { const j = (i + d + M) % M; m = Math.min(m, Math.hypot(A[j][0] - B[i][0], A[j][1] - B[i][1])); } return m; };
+      const a = k => 17 * Math.pow(r, k), th = [0];
+      for (let k = 0; k + 1 < N; k++) {
+        const want = 0.35 * Math.pow(0.012 / 0.35, k / (N - 2));   // units (10 px)
+        let lo = 0, hi = Math.PI / 4; for (let it = 0; it < 30; it++) { const mid = (lo + hi) / 2; if (gap(a(k), th[k], a(k + 1), th[k] + mid) > want) lo = mid; else hi = mid; }
+        th.push(th[k] + (lo + hi) / 2);
+      }
+      return th.map((t, k) => pathEl(k % 2 ? '#fff' : '#111', loop(u => { const p = TAU * u, q = rho(a(k), p - t); return [C[0] + q * Math.cos(p), C[1] + q * Math.sin(p)]; }, 24)));
+    },
+  },
   // Wavy level stripes, and on them three sets of wobbly rings laid one inside the next, the sets overlapping.
   blobs: {
     what: 'nested wobbly rings laid over each other and over wavy stripes',

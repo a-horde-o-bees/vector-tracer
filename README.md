@@ -123,9 +123,10 @@ shows its groups side by side.
   original, or a light grayscale that lets the vector stand out); *Detection:* the noise floor (shown), fit tolerance
   (2.5x the noise floor, with the px next to it: the largest miss a best fit may have), largest corner rounding (2.5% of the
   drawing's longer side: wider is a curve; a share, so the same drawing has the same corners at any size), minimum detail (the smallest shape kept, px across; the image's own default) and, for several colors, color
-  tolerance (28) and Simplify (off; for photographs, with its Areas and Colors when on). Each number has − and + and
-  takes typed values; Reset puts them back. A change redoes only what it needs
-  (fit tolerance: a refit; corner rounding: corners found again, then a refit; the other two: a trace again), 350 ms
+  tolerance (28), Pinch points (a slider, at connect: where bands narrow past what the pixels can show, claws ends them
+  in points, and connect draws every thin band the pixels show and carries stripes too fine for the pixels through) and Simplify (off; for photographs, with its Areas and Colors when on). Each number has
+  − and + and takes typed values; Reset puts them back. A change redoes only what it needs
+  (fit tolerance: a refit; corner rounding: corners found again, then a refit; the others: a trace again), 350 ms
   after the last step, and keeps each shape's choices wherever they still apply.
 - **Shapes:**
   - *The target selector* says what changes apply to. Open it for the list, which takes over the panel's frame (see
@@ -229,7 +230,7 @@ node cli.mjs shapes logo.png                        # noise floor and each shape
 The same modules as the page, run in Node. Export options: `--crop image|tight`, `--pad N` (percent),
 `--square`, `--title TEXT`, `--precision 0|1|2`, `--minify`, `--ids` (one named path per shape),
 `--fill COLOR` (one color for every filled shape), `--open-seams` (no seam strokes), `-o FILE`. Detection settings:
-`--fit-tolerance X`, `--corner-rounding PCT` (% of the drawing's longer side), `--smallest PX` (px across), `--color-tolerance N`; a working file's own
+`--fit-tolerance X`, `--corner-rounding PCT` (% of the drawing's longer side), `--smallest PX` (px across), `--color-tolerance N`, `--pinch X` (0 claws to 1 connect); a working file's own
 settings (`detect`) are used unless these are given. `--stacked`
 traces a multi-color image as the old stacked shapes. A working file carries its own export options; options
 given here override them. Images: PNG only on the command line. Image export (PNG, WebP, JPG) is in the page only:
@@ -267,7 +268,7 @@ fit done in a worker and the counts below best fit worked out in a worker are ch
 on the page. `node tools/make_svg_fixtures.mjs` re-records the best-fit SVGs and the junctions after a deliberate change of rule. `python3 reference/make_fixtures.py`
 regenerates the fixtures (it needs numpy, OpenCV and Pillow). `tools/measure/` holds the seam and accuracy
 measurements (not part of the suite) and `truth.mjs`, which scores a trace against the drawing it was rendered from
-and against the picture itself: the bee's source SVG, ten Twemoji drawings and six op-art drawings made by
+and against the picture itself: the bee's source SVG, ten Twemoji drawings and seven op-art drawings made by
 `tools/make_opart.mjs` (stripes and rings narrowing to a pixel or less) are in `test/images/` (`SOURCES.md` there says
 where each is from; `render.mjs` draws an image from its source), and `test/truth.test.mjs` holds each
 one's best fit to where it stands. `sizes.mjs` does the same with each drawing drawn at several sizes, moved by

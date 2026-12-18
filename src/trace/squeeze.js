@@ -37,10 +37,11 @@ const SQ_SIDE = 0.3;           // px either side of an edge where its two colors
 
 // C: the fine map's color per fine pixel (W x H, UP fine pixels a source pixel); pm, cols, w, h, merge: the picture
 // (premultiplied) and its colors; planarMap and sameColor: from planar.js. Mends C in place; returns the squeezes
-// found, each { px (source pixels in it), coming, pairs, unpaired, read (kept as the map read it), mended }.
-export function mendSqueezes(C, W, H, UP, pm, cols, w, h, merge, planarMap, sameColor) {
+// found, each { px (source pixels in it), coming, pairs, unpaired, read (kept as the map read it), mended }. turn: the
+// most an edge may turn (degrees, SQ_TURN unless given; 0 carries nothing through and leaves every squeeze as read).
+export function mendSqueezes(C, W, H, UP, pm, cols, w, h, merge, planarMap, sameColor, turn = SQ_TURN) {
   const zone = squeezePixels(pm, cols, w, h, merge), out = [];
-  if (!zone.some(v => v)) return out;
+  if (!(turn > 0) || !zone.some(v => v)) return out;
   // the squeeze in fine pixels, SQ_PAD px wider
   const NF = W * H, Z = new Uint8Array(NF), P = SQ_PAD;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!zone[y * w + x]) continue;
@@ -54,7 +55,7 @@ export function mendSqueezes(C, W, H, UP, pm, cols, w, h, merge, planarMap, same
     for (let q = 0; q < px.length; q++) { const x = px[q] % W, y = (px[q] - x) / W;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const j = yy * W + xx; if (Z[j] && !seen[j]) { seen[j] = 1; px.push(j); } } }
     if (px.length < SQ_MIN * UP * UP) continue;
-    out.push(mendOne(C, W, H, UP, px, Z, planarMap, sameColor));
+    out.push(mendOne(C, W, H, UP, px, Z, planarMap, sameColor, turn));
   }
   return out;
 }
@@ -90,7 +91,7 @@ export function squeezePixels(pm, cols, w, h, merge) {
   return z;
 }
 
-function mendOne(C, W, H, UP, px, ZF, planarMap, sameColor) {
+function mendOne(C, W, H, UP, px, ZF, planarMap, sameColor, turn) {
   // a crop of the fine map around the squeeze, with room for the edges coming in
   let x0 = W, y0 = H, x1 = -1, y1 = -1; for (const p of px) { const x = p % W, y = (p - x) / W; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
   const M = (SQ_BACK + 3) * UP; x0 = Math.max(0, Math.floor((x0 - M) / UP) * UP); y0 = Math.max(0, Math.floor((y0 - M) / UP) * UP); x1 = Math.min(W - 1, x1 + M); y1 = Math.min(H - 1, y1 + M);
@@ -132,7 +133,7 @@ function mendOne(C, W, H, UP, px, ZF, planarMap, sameColor) {
     for (let i = 0; i < nR; i++) { const g = (ring[2 * i] + 0.5 - fx) ** 2 + (ring[2 * i + 1] + 0.5 - fy) ** 2; if (g < bd) { bd = g; best = i; } } e.o = best; }
   ins.sort((p, q) => p.o - q.o);
   // the pairing: brackets nesting round the squeeze, least turning
-  const n = ins.length, TURN = SQ_TURN * Math.PI / 180, SKIP = 2 * TURN * TURN;
+  const n = ins.length, TURN = turn * Math.PI / 180, SKIP = 2 * TURN * TURN;
   const ang = (u, v) => Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1])));
   const cost = (e, f) => {
     if (e.a !== f.b || e.b !== f.a) return Infinity;

@@ -706,12 +706,14 @@ function renderDetect() {
   for (const k of DETECT_KEYS) {
     const inp = $(`d-${k}`), S = DETECT[k], v = dShown(k), set = k === 'speck' ? want.speck !== null : want[k] !== S.def;
     if (inp.type === 'checkbox') { inp.checked = !!want[k]; continue; }
+    if (inp.type === 'range') { inp.value = v; inp.classList.toggle('set', set); continue; }
     if (document.activeElement !== inp) inp.value = fmt(k, v);
     inp.classList.toggle('set', set);
     const box = inp.closest('.step'); box.querySelector('[data-d="-1"]').disabled = v === null || v <= S.min; box.querySelector('[data-d="1"]').disabled = v === null || v >= dMax(k);
   }
   $('dFitPx').textContent = (want.fit * M.noise).toFixed(2);
   $('dColorsL').hidden = $('dColorsW').hidden = $('dSimplifyL').hidden = $('dSimplifyW').hidden = !RM;
+  $('dPinchL').hidden = $('dPinchW').hidden = !RM || !!want.simplify;
   $('dAreasL').hidden = $('dAreasW').hidden = $('dNcolorsL').hidden = $('dNcolorsW').hidden = !RM || !want.simplify;
   $('dAreasMost').textContent = simplified() ? simplified().most : '–';
   $('dSpeckL').title = RM ? 'Specks smaller than this join the color around them' : 'Shapes smaller than this start hidden';

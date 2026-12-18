@@ -136,6 +136,9 @@ details summary { cursor: pointer; font-size: var(--fs-m); }
 .step input { width: 48px; text-align: center; border-radius: 0; margin: 0 -1px; position: relative; font-variant-numeric: tabular-nums; padding: 3px 4px; }
 .step input:focus-visible { z-index: 1; }
 .step input.set { font-weight: 600; }
+.range { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.range input { flex: 1; min-width: 0; margin: 0; accent-color: var(--series-1); }
+.range .unit { font-size: var(--fs-s); color: var(--text-secondary); white-space: nowrap; }
 .step .unit { font-size: var(--fs-s); color: var(--text-secondary); margin-left: 7px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* the target selector */

@@ -70,12 +70,12 @@ export function* traceImage(rgba, W, H, options = {}) {
 //   a closed loop), pts (Float64Array x,y), left, right, len }], vertices [[x, y]], L / LW / LH (label map at UP x)
 //   corners [vertex]: drawn corners and sharp tips, each a vertex between the two parts of the line it divides; an
 //   edge's end at one carries the direction it leaves in (da at a, db at b; src/trace/tips.js)
-// options: speckArea (specks smaller than this many px are merged into the color around them; 6 unless given) and
-// colorTol (regions.js MERGE unless given), the page's detection settings (src/detect.js)
+// options: speckArea (specks smaller than this many px are merged into the color around them; 6 unless given),
+// colorTol (regions.js MERGE unless given) and pinch (planar.js PINCH unless given), the page's detection settings
+// (src/detect.js)
 export function* traceRegions(rgba, W, H, options = {}) {
   const speckArea = options.speckArea != null ? options.speckArea : SPECK_PX;
-  const P = yield* (options.simplify ? partitionSteps(rgba, W, H, speckArea, options.colorTol != null ? options.colorTol : undefined, true, options.simplify)
-    : options.colorTol != null ? partitionSteps(rgba, W, H, speckArea, options.colorTol) : partitionSteps(rgba, W, H, speckArea)), G = planarMap(P.L, P.W, P.H); yield;
+  const P = yield* partitionSteps(rgba, W, H, speckArea, options.colorTol != null ? options.colorTol : undefined, true, options.simplify || null, options.pinch != null ? options.pinch : undefined), G = planarMap(P.L, P.W, P.H); yield;
   const regs = P.regions, bgR = regs.findIndex(r => r.background);
   // the canvas: the whole image, or (on transparency) the area around the colored regions as the ink path crops it
   let x0 = 0, y0 = 0, x1 = W, y1 = H;

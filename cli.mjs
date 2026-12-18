@@ -14,7 +14,8 @@
 // --corner-rounding PCT (largest corner rounding, % of the drawing's longer side, default 2.5), --smallest PX (smallest shape kept, px across; default:
 // the image's own), --color-tolerance N (multi-color images, default 28). For a photograph or a shaded picture:
 // --simplify (smooth it and join areas across weak borders), with --areas N and --color-count N to say how many areas
-// and colors to keep (default: the picture's own).
+// and colors to keep (default: the picture's own). --pinch X (0 to 1): where bands narrow past what the pixels can show,
+// 0 draws them ending in claw points, 1 (the default) connects them through.
 // A working file carries its own export options and detection settings; options given here override them.
 // Images: PNG only (the page also reads anything the browser can decode).
 import fs from 'node:fs';
@@ -55,7 +56,7 @@ async function main() {
   if (a.settings) choices = readWorkingFile(JSON.parse(fs.readFileSync(a.settings, 'utf8'))).choices;
   if (!isPNG(image.bytes)) throw new Error('only PNG images can be read here');
   const png = await decodePNG(image.bytes, async z => new Uint8Array(zlib.inflateSync(z)));
-  const given = {}; for (const [k, o] of [['fit', 'fit-tolerance'], ['rounding', 'corner-rounding'], ['speck', 'smallest'], ['colors', 'color-tolerance'], ['areas', 'areas'], ['ncolors', 'color-count']]) if (a[o] != null) given[k] = a[o];
+  const given = {}; for (const [k, o] of [['fit', 'fit-tolerance'], ['rounding', 'corner-rounding'], ['speck', 'smallest'], ['colors', 'color-tolerance'], ['areas', 'areas'], ['ncolors', 'color-count'], ['pinch', 'pinch']]) if (a[o] != null) given[k] = a[o];
   if (a.simplify) given.simplify = 1;
   for (const [k, v] of Object.entries(given)) if (!Number.isFinite(+v)) throw new Error(`--${k}: not a number (${v})`);
   const detect = readDetect({ ...(choices && choices.detect || {}), ...given });

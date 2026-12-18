@@ -22,7 +22,7 @@ const inkMiss = M => Math.max(...M.shapes.filter(s => !s.hidden && !(s.ell && s.
 
 test('settings: defaults, clamping, what is saved, what each change needs', () => {
   const d = detectDefaults();
-  assert.deepEqual(d, { fit: 2.5, rounding: 2.5, speck: null, colors: 28, simplify: 0, areas: null, ncolors: null });
+  assert.deepEqual(d, { fit: 2.5, rounding: 2.5, speck: null, colors: 28, simplify: 0, areas: null, ncolors: null, pinch: 1 });
   assert.deepEqual(traceOptions(d), {}); assert.equal(savedDetect(d), undefined); assert.deepEqual(readDetect(undefined), d); assert.deepEqual(readDetect({}), d);
   assert.equal(clampDetect('fit', 0.2), DETECT.fit.min); assert.equal(clampDetect('fit', 99), DETECT.fit.max); assert.equal(clampDetect('fit', 'x'), 2.5); assert.equal(clampDetect('fit', 2.04), 2);
   assert.equal(clampDetect('rounding', 3.26), 3.3); assert.equal(clampDetect('rounding', 40), DETECT.rounding.max); assert.equal(clampDetect('speck', -3), 0); assert.equal(clampDetect('colors', 1e9), DETECT.colors.max);
@@ -37,6 +37,9 @@ test('settings: defaults, clamping, what is saved, what each change needs', () =
   assert.deepEqual(traceOptions({ ...d, simplify: 1 }), { simplify: { areas: null, colors: null } });
   assert.deepEqual(traceOptions({ ...d, simplify: 1, areas: 30, ncolors: 6 }), { simplify: { areas: 30, colors: 6 } });
   assert.equal(detectWork(d, { ...d, simplify: 1 }), 'trace'); assert.equal(detectWork({ ...d, simplify: 1 }, { ...d, simplify: 1, areas: 30 }), 'trace'); assert.equal(detectWork({ ...d, simplify: 1 }, { ...d, simplify: 1, ncolors: 4 }), 'trace');
+  // pinch points: from claws (0) to connect (1, the default); a change traces again
+  assert.deepEqual(traceOptions({ ...d, pinch: 0.4 }), { pinch: 0.4 }); assert.equal(detectWork(d, { ...d, pinch: 0 }), 'trace');
+  assert.equal(clampDetect('pinch', 1.7), 1); assert.equal(clampDetect('pinch', 0.333), 0.33); assert.deepEqual(savedDetect({ ...d, pinch: 0 }), { pinch: 0 });
   assert.deepEqual(savedDetect({ ...d, simplify: 1, areas: 30 }), { simplify: 1, areas: 30 }); assert.deepEqual(readDetect({ simplify: 1, areas: '30.4', ncolors: 0 }), { ...d, simplify: 1, areas: 30, ncolors: 1 });
 });
 
