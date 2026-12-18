@@ -59,20 +59,6 @@ const DESIGNS = {
       return out;
     },
   },
-  // Ellipses laid one over the next, smaller and smaller, their centres drifting and their axes turning, black and
-  // white in turn: a tunnel that twists. On the side the centres drift toward, the bands narrow to a pixel or less.
-  tunnel: {
-    what: 'rings laid over rings that twist away, the bands narrowing to under a pixel on one side',
-    shapes() {
-      const out = [], n = 24;
-      for (let k = 0; k < n; k++) {
-        const t = k / (n - 1), rx = 17 * (1 - t) + 1.2 * t, ry = 11.5 * (1 - t) + 0.8 * t, phi = 120 * t * t, cx = 18 + 5 * Math.pow(t, 1.5), cy = 18 - 4 * Math.pow(t, 1.5);
-        const P = u => { const a = TAU * u, c = Math.cos(phi * Math.PI / 180), s = Math.sin(phi * Math.PI / 180), x = rx * Math.cos(a), y = ry * Math.sin(a); return [cx + c * x - s * y, cy + s * x + c * y]; };
-        out.push(pathEl(k % 2 ? '#fff' : '#111', loop(P, 8)));
-      }
-      return out;
-    },
-  },
   // Complete rings, one inside the next, all pressed toward one side: there each band is about a pixel wide (at
   // 1x; under one at 0.75x) but none ever breaks, so the bands can still be seen there as fine stripes. Each band is
   // a shape with a hole; its two edges cannot cross, nor can any ring's edge cross the next one's.
@@ -84,26 +70,6 @@ const DESIGNS = {
         const r = 16.5 - 0.95 * k, c = [2.5 + gap * k + r, 18 + 0.04 * k];   // its left side gap * k right of the outer ring's
         out.push(`<circle fill="${k % 2 ? '#fff' : '#111'}" cx="${f(c[0])}" cy="${f(c[1])}" r="${f(r)}"/>`);
       }
-      return out;
-    },
-  },
-  // Upright stripes pushed sideways by a wave that is strongest in the middle: they bend, bunch up and spread out.
-  waves: {
-    what: 'long stripes side by side that bend together, bunching up and spreading out',
-    shapes() {
-      const out = [], n = 30, x0 = i => 1 + 34 * i / n;
-      const X = (i, y) => { const b = x0(i); return b + 2.3 * Math.sin(TAU * y / 22 + b / 5) * Math.exp(-(((b - 18) / 10) ** 2)); };
-      for (let i = 0; i < n; i += 2) out.push(pathEl('#111', band(t => [X(i, 1 + 34 * t), 1 + 34 * t], t => [X(i + 1, 1 + 34 * t), 1 + 34 * t], 12)));
-      return out;
-    },
-  },
-  // Stripes fanning out from the left edge, where they are packed a pixel apart, bending as they go.
-  fan: {
-    what: 'stripes packed about a pixel apart at one end that fan out and bend',
-    shapes() {
-      const out = [], n = 26, Y = i => 1 + 34 * i / n;
-      const y = (i, x) => { const s = (x - 1) / 34, w = 0.08 + 0.92 * Math.pow(s, 1.5); return 18 + (Y(i) - 18) * w + 2.5 * Math.sin(Math.PI * s) * Math.sin(TAU * s * 0.75); };
-      for (let i = 0; i < n; i += 2) out.push(pathEl('#111', band(t => [1 + 34 * t, y(i, 1 + 34 * t)], t => [1 + 34 * t, y(i + 1, 1 + 34 * t)], 12)));
       return out;
     },
   },
@@ -125,9 +91,10 @@ const DESIGNS = {
       return out;
     },
   },
-  // The waves in color: a dark ground and upright stripes in seven colors that bend together.
+  // A dark ground and upright stripes in seven colors, pushed sideways by a wave that is strongest in the middle:
+  // they bend together, bunching up and spreading out.
   colorwaves: {
-    what: 'the waves in seven colors on a dark ground: every stripe edge between a color and the ground',
+    what: 'long stripes in seven colors on a dark ground that bend together, bunching up and spreading out',
     shapes() {
       const out = ['<rect fill="#1f2229" x="1" y="1" width="34" height="34"/>'], n = 28, x0 = i => 1 + 34 * i / n, cols = ['#f9c000', '#4aa3df', '#1fae6a', '#f2545b', '#a28cf5', '#f98e2b', '#ece4da'];
       const X = (i, y) => { const b = x0(i); return b + 2 * Math.sin(TAU * y / 18 - b / 7) * Math.exp(-(((b - 18) / 9) ** 2)); };
@@ -135,7 +102,7 @@ const DESIGNS = {
       return out;
     },
   },
-  // A tunnel in color: rings laid one over the next, each a color and black in turn, sinking downward.
+  // Rings in color laid one over the next, each a color and black in turn, sinking downward.
   colortunnel: {
     what: 'rings in many colors laid over each other, each pair of colors meeting along a band',
     shapes() {
