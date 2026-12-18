@@ -24,8 +24,10 @@ export function partition(rgba, w, h, minPx = 6, soft = false) { const g = parti
 // pixels to read, so their borders run along the pixels' own edges
 // pinch (0 to 1): what is drawn where bands narrow past what the pixels can show. 1 (the default) connects them: every
 // thin band the pixels show at all is drawn (thinBands), and stripes too fine for the pixels are carried through
-// (squeeze.js). 0 draws claws: a band ends in a point where it gets under half a pixel wide, and squeezes are left as
-// the pixels read. Between, the thinnest band drawn and how far an edge may turn to be carried through go between.
+// (squeeze.js). 0 draws claws: a band under half a pixel wide is cut at its narrowest, its two sides ending in points
+// that meet there, and squeezes are left as the pixels read (but for bands that all narrow into one point, which end
+// there, a fan, at any pinch). Between, the thinnest band drawn and how far an edge may
+// turn to be carried through go between.
 export function* partitionSteps(rgba, w, h, minPx = 6, merge = MERGE, soft = true, simplify = null, pinch = PINCH) {   // merge: the color tolerance (regions.js MERGE); soft: see regions.js label
   let cols, lab, sec, t, simplified = null, pm = null;
   if (simplify) {
@@ -128,9 +130,11 @@ export function* partitionSteps(rgba, w, h, minPx = 6, merge = MERGE, soft = tru
 // a band between two of one other color (not where three colors meet), and not a corner's tip. Where two are drawn on
 // the same fine pixel, the one that holds more of it keeps it. Not in a squeeze, where no pixel is clear: squeeze.js
 // reads those. pinch (0 to 1) is how thin a band is still drawn: at 1 any band the pixels show at all; at 0 none under
-// half a pixel, which then ends in a point (a claw) where it gets that thin, as the map reads it.
+// half a pixel. A band that narrows under that is cut at its narrowest, and each side ends in a point (a claw) reaching
+// to there: the claws of a band cut meet tip to tip. Where bands of two colors pass within one pixel side by side, the
+// pixels hold a blend of both, and which goes on through cannot be read: there the claws interleave.
 function* thinBands(C, W, H, lab, sec, t, K, w, h, pinch, squeeze, pm, cols, merge, minPx) {
-  const floor = Math.max(0.5 * (1 - pinch), 0.05), cov = new Float32Array(w * h), held = new Float32Array(W * H);   // held: how much of its color each fine pixel drawn on holds
+  const floor = 0.5 * (1 - pinch), cov = new Float32Array(w * h), held = new Float32Array(W * H);   // held: how much of its color each fine pixel drawn on holds
   for (let k = 0; k < K; k++) {
     let y0 = h, y1 = -1, x0 = w, x1 = -1;
     for (let y = 0, p = 0; y < h; y++) for (let x = 0; x < w; x++, p++) {
@@ -154,37 +158,64 @@ function* thinBands(C, W, H, lab, sec, t, K, w, h, pinch, squeeze, pm, cols, mer
       if (!(l1 < 0) || l1 > l2) continue;
       let nx = hxy, ny = l1 - hxx; if (Math.abs(nx) + Math.abs(ny) < 1e-12) { nx = l1 - hyy; ny = hxy; } const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
       if (at(x - nx, y - ny) > v || at(x + nx, y + ny) > v) continue;
-      // and a band: its color falls off well either side within a pixel (not the ripple along a slanted edge's steps)
-      if (at(x - nx * UP, y - ny * UP) > 0.75 * v || at(x + nx * UP, y + ny * UP) > 0.75 * v) continue;
+      // and a band: its color falls off well either side within a pixel (not the ripple along a slanted edge's steps,
+      // which has the color's inside on one side; bands side by side may have the next a pixel away)
+      // (read in the pixels' own coverage, U: the blur fills in a gap under a pixel between two of the color)
+      const u0 = Math.max(U[i], 1e-6), falls = sg => { for (let j = 1; j <= UP; j++) { const X = Math.round(x + sg * nx * j), Y = Math.round(y + sg * ny * j); if (X < 0 || Y < 0 || X >= FW || Y >= FH || U[Y * FW + X] <= 0.75 * u0) return true; } return false; };
+      if (!falls(1) || !falls(-1)) continue;
       // its width: the coverage added up across it, out each side until the blurred coverage stops falling (the sum is of
       // the pixels' own, U: the blur carries a band on past where it ends, as far again as it spreads)
       const uat = (x, y) => { const X = Math.round(x), Y = Math.round(y); return X < 0 || Y < 0 || X >= FW || Y >= FH ? 0 : Math.max(0, U[Y * FW + X]); };
       let sum = uat(x, y), prev = v; for (let j = 1; j <= 2 * UP; j++) { const u = at(x + nx * j, y + ny * j); if (u > prev) break; sum += uat(x + nx * j, y + ny * j); prev = u; }
       prev = v; for (let j = 1; j <= 2 * UP; j++) { const u = at(x - nx * j, y - ny * j); if (u > prev) break; sum += uat(x - nx * j, y - ny * j); prev = u; }
-      const wd = sum / UP; if (wd < floor || wd >= 1.5) continue;   // (a band 1.5 px wide or more has pixels mostly its color all along)
+      const wd = sum / UP; if (wd >= 1.5) continue;   // (a band 1.5 px wide or more has pixels mostly its color all along)
       // pinched between two of one other color (where three colors meet, a tip is the meeting point's, and an edge
       // between two colors can blend to look like a third), and seen: the pixel it is in is more than just that color
       const r = Math.max(wd * UP / 2, 0.5) + UP, A = C[clampF(y + oy + ny * r, H) * W + clampF(x + ox + nx * r, W)], B = C[clampF(y + oy - ny * r, H) * W + clampF(x + ox - nx * r, W)];
       if (A !== B || A < 0 || A === k || away(pm, 4 * (Math.floor((y + oy) / UP) * w + Math.floor((x + ox) / UP)), cols[A]) <= merge / 2) continue;
-      paint.push(x, y, nx, ny, Math.max(wd * UP / 2, 0.5), v);
+      paint.push(x, y, nx, ny, Math.max(wd * UP / 2, 0.5), v, wd * UP / 2 + UP / 2, A, wd);
     }
-    // drawn where the pixels hold some of it (U, before the blur, which carries a band on past where it ends), and
-    // only where it joins two parts of the color: ridge points joined (each within a fine pixel and a half of the next)
-    // are drawn if what they would add meets the color in the map in two pieces, each bigger than a speck, that are
-    // apart near it (within two pixels round it: the two ends of a band cut at a pinch, though they may join far
-    // round). A corner's tip, which the blur draws out past the corner, meets only the one piece it is the tip of, and
-    // is left to the map.
-    const np = paint.length / 6, at2 = new Map(), up = Int32Array.from({ length: np }, (_, i) => i), top = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
-    for (let m = 0; m < np; m++) at2.set(paint[6 * m + 1] * FW + paint[6 * m], m);
-    for (let m = 0; m < np; m++) { const x = paint[6 * m], y = paint[6 * m + 1];
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const o = at2.get((y + dy) * FW + x + dx); if (o !== undefined) { const a = top(m), b = top(o); if (a !== b) up[a] = b; } } }
-    const cells = m => { const out = [], x = paint[6 * m], y = paint[6 * m + 1], nx = paint[6 * m + 2], ny = paint[6 * m + 3], hw = paint[6 * m + 4];
+    // A band is drawn where it joins two parts of its color: ridge points joined (each within a fine pixel and a half of
+    // the next) are a band if, taken out of the map, the color either side of them is in two pieces, each bigger than a
+    // speck, that are apart near them (within two pixels round: the two ends of a band cut at a pinch, though they may
+    // join far round). A corner's tip, which the blur draws out past the corner, is the tip of one piece only, and is
+    // left to the map. A band is drawn as wide as it is (and at least a fine pixel, so it stays whole), where the pixels
+    // hold some of it (U, before the blur, which carries a band on past where it ends); where it narrows under the
+    // thinnest drawn (floor), it is cut at its narrowest: the two sides end in points (claws) that meet there.
+    const S = 9, np = paint.length / S, at2 = new Map(), up = Int32Array.from({ length: np }, (_, i) => i), top = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    for (let m = 0; m < np; m++) at2.set(paint[S * m + 1] * FW + paint[S * m], m);
+    const join = (m, keep) => { const x = paint[S * m], y = paint[S * m + 1]; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const o = at2.get((y + dy) * FW + x + dx);
+      if (o !== undefined && keep(o)) { const a = top(m), b = top(o); if (a !== b) up[a] = b; } } };
+    for (let m = 0; m < np; m++) join(m, () => true);
+    // a band's ridge breaks where it steps from one row of pixels to the next: an end carried on along it, as far as two
+    // pixels over pixels that hold some of it, to another piece of the band lying the same way is joined to it
+    const bridge = new Map(), ahead = (m, sg, ok) => { const x = paint[S * m], y = paint[S * m + 1], tx = -paint[S * m + 3], ty = paint[S * m + 2];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const o = at2.get((y + dy) * FW + x + dx); if (o !== undefined && o !== m && ok(o) && sg * (dx * tx + dy * ty) > 0.3) return true; } return false; };
+    for (let m = 0; m < np; m++) for (const sg of [-1, 1]) {
+      if (ahead(m, sg, o => top(o) === top(m))) continue;
+      const x = paint[S * m], y = paint[S * m + 1], tx = -paint[S * m + 3], ty = paint[S * m + 2], hw = paint[S * m + 4], got = [];
+      for (let j = 1; j <= 2 * UP; j++) { const cx = x + sg * tx * j, cy = y + sg * ty * j, X = Math.round(cx), Y = Math.round(cy);
+        if (X < 1 || Y < 1 || X >= FW - 1 || Y >= FH - 1 || U[Y * FW + X] < 0.05) break;
+        let o = -1; for (let dy = -1; dy <= 1 && o < 0; dy++) for (let dx = -1; dx <= 1; dx++) { const c = at2.get((Y + dy) * FW + X + dx); if (c !== undefined && top(c) !== top(m) && Math.abs(paint[S * c + 2] * paint[S * m + 2] + paint[S * c + 3] * paint[S * m + 3]) > 0.87) { o = c; break; } }
+        if (o >= 0) { const a = top(m), b = top(o); up[a] = b; bridge.set(m, (bridge.get(m) || []).concat(got)); break; }
+        for (let i = -hw; i <= hw + 1e-9; i += 0.5) { const XX = Math.round(cx + paint[S * m + 2] * i) + ox, YY = Math.round(cy + paint[S * m + 3] * i) + oy; if (XX >= 0 && YY >= 0 && XX < W && YY < H) got.push(YY * W + XX); } }
+    }
+    const cells = m => { const out = bridge.get(m)?.slice() || [], x = paint[S * m], y = paint[S * m + 1], nx = paint[S * m + 2], ny = paint[S * m + 3], hw = paint[S * m + 4];
       for (let j = -hw; j <= hw + 1e-9; j += 0.5) { const X = Math.round(x + nx * j) + ox, Y = Math.round(y + ny * j) + oy;
         if (X >= 0 && Y >= 0 && X < W && Y < H && U[(Y - oy) * FW + X - ox] >= 0.05) out.push(Y * W + X); } return out; };
+    // cells of color k across a band, from past half its drawn width (hw, fine px; -1: all of it) to half a pixel past
+    // its own, given to the color either side of it, unless a band is drawn on them: what the map has of the color past
+    // a band's width is the pixels' steps (torn edges, spurs)
+    const trim = (m, hw) => { const x = paint[S * m], y = paint[S * m + 1], nx = paint[S * m + 2], ny = paint[S * m + 3], out = paint[S * m + 6], a = paint[S * m + 7];
+      for (let j = hw + 1; j <= out + 1e-9; j += 0.5) for (const sg of [-1, 1]) {
+        const X = Math.round(x + sg * nx * j) + ox, Y = Math.round(y + sg * ny * j) + oy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        const q = Y * W + X; if (C[q] === k && !held[q]) C[q] = a; } };
     const chains = new Map(); for (let m = 0; m < np; m++) { const r = top(m); if (!chains.has(r)) chains.set(r, []); chains.get(r).push(m); }
     for (const ms of chains.values()) {
-      const add = [...new Set(ms.flatMap(cells))].filter(q => C[q] !== k); if (!add.length) continue;
-      let bx0 = W, by0 = H, bx1 = -1, by1 = -1; for (const q of add) { const X = q % W, Y = (q - X) / W; bx0 = Math.min(bx0, X); by0 = Math.min(by0, Y); bx1 = Math.max(bx1, X); by1 = Math.max(by1, Y); }
+      const all = new Set(ms.flatMap(cells)); if (!all.size) continue;
+      const own = new Set(ms);
+      const add = [...all].filter(q => C[q] !== k);
+      let bx0 = W, by0 = H, bx1 = -1, by1 = -1; for (const q of all) { const X = q % W, Y = (q - X) / W; bx0 = Math.min(bx0, X); by0 = Math.min(by0, Y); bx1 = Math.max(bx1, X); by1 = Math.max(by1, Y); }
       bx0 = Math.max(0, bx0 - 2 * UP); by0 = Math.max(0, by0 - 2 * UP); bx1 = Math.min(W - 1, bx1 + 2 * UP); by1 = Math.min(H - 1, by1 + 2 * UP);
       const bw = bx1 - bx0 + 1, piece = new Int32Array(bw * (by1 - by0 + 1)).fill(-1); let pieces = 0;
       const pieceAt = q => { const X = q % W, Y = (q - X) / W; if (X < bx0 || X > bx1 || Y < by0 || Y > by1 || C[q] !== k) return -1; const b = (Y - by0) * bw + X - bx0;
@@ -195,8 +226,20 @@ function* thinBands(C, W, H, lab, sec, t, K, w, h, pinch, squeeze, pm, cols, mer
       // (a piece smaller than a speck, which the map would give away, is not one: a fleck the map left past a tip)
       const met = new Set(), from = new Map(); for (const q of add) for (const o of [q - 1, q + 1, q - W, q + W]) { const p = pieceAt(o); if (p >= 0 && !from.has(p)) from.set(p, o); }
       for (const [p, o] of from) if (reaches(C, W, H, o, k, minPx * UP * UP)) met.add(p);
-      if (met.size < 2) continue;
-      for (const m of ms) { const v = paint[6 * m + 5]; for (const q of cells(m)) if (v > held[q]) { C[q] = k; held[q] = v; } }
+      const joins = met.size >= 2;
+      // where it is under the floor, each stretch of it is cut at its narrowest point, a fine pixel and a half round,
+      // where it narrows from both sides (not at its end: a corner's tip): in a band drawn, or one the map has whole
+      const cut = new Set(), lowIn = new Set(ms.filter(m => paint[S * m + 8] < floor));
+      if (lowIn.size && (joins || !add.length)) {
+        for (const m of lowIn) up[m] = m; for (const m of lowIn) join(m, o => lowIn.has(o));
+        const runs = new Map(); for (const m of lowIn) { const r = top(m); if (!runs.has(r) || paint[S * m + 8] < paint[S * runs.get(r) + 8]) runs.set(r, m); }
+        const side = (m, sg) => { const x = paint[S * m], y = paint[S * m + 1], tx = -paint[S * m + 3], ty = paint[S * m + 2];
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const o = at2.get((y + dy) * FW + x + dx); if (o !== undefined && own.has(o) && sg * (dx * tx + dy * ty) > 0.3) return true; } return false; };
+        for (const c of runs.values()) if (side(c, 1) && side(c, -1)) for (const m of ms) if (Math.hypot(paint[S * m] - paint[S * c], paint[S * m + 1] - paint[S * c + 1]) <= 1.5) cut.add(m);
+      }
+      if (!joins) { if (lowIn.size) for (const m of ms) trim(m, cut.has(m) ? -1 : paint[S * m + 4]); continue; }   // (trimmed where it ends in claws)
+      for (const m of ms) if (!cut.has(m)) { const v = paint[S * m + 5]; for (const q of cells(m)) if (v > held[q]) { C[q] = k; held[q] = v; } }
+      for (const m of ms) trim(m, cut.has(m) ? -1 : paint[S * m + 4]);
     }
   }
 }

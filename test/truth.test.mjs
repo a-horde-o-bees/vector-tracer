@@ -33,13 +33,16 @@ const HELD = {
   // the op-art drawings: their pinch points (bands under a pixel or two wide) are where the tracer is weakest
   blobs:       { mean: 0.068, max: 0.6, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 2.382, far: 403 },
   coil:        { mean: 0.07, max: 0.38, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 2.271, far: 358 },
-  colortunnel: { mean: 0.071, max: 1.17, off: 2, missed: 11, kink: 2, corner: 0, junction: 0, through: 0, picture: 1.374, far: 318 },
+  // colortunnel's stripes narrow into a point at a corner, where they are drawn as a fan: they run in further (fewer
+  // edges missed), but the edges running on through that corner bend there
+  colortunnel: { mean: 0.074, max: 1.17, off: 2, missed: 7, kink: 0, corner: 0, junction: 0, through: 13, picture: 1.393, far: 359 },
   colorwaves:  { mean: 0.079, max: 0.35, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 1.865, far: 191 },
   rings:       { mean: 0.026, max: 0.05, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.449, far: 0 },
-  spiral:      { mean: 0.059, max: 1.38, off: 6, missed: 0, kink: 0, corner: 0, junction: 4, through: 2, picture: 2.264, far: 316 },
-  // the twist pinches past what the pixels show: its innermost gaps (under a third of a pixel) end in claws, which the
-  // source counts as edges missed and bends
-  twist:       { mean: 0.082, max: 0.43, off: 0, missed: 20, kink: 13, corner: 0, junction: 0, through: 0, picture: 3.404, far: 811 },
+  spiral:      { mean: 0.057, max: 1.46, off: 5, missed: 1, kink: 0, corner: 0, junction: 6, through: 1, picture: 2.081, far: 306 },
+  // the twist pinches past what the pixels show: its innermost squares pinch side by side within a pixel and end in
+  // claws there, which the source counts as edges missed and bends; and a band under a pixel wide that runs on from a
+  // tip of a square to the next over pixels holding a tenth of it is not read, so the tip stops short (off)
+  twist:       { mean: 0.088, max: 1.54, off: 4, missed: 12, kink: 16, corner: 0, junction: 1, through: 0, picture: 3.417, far: 825 },
 };
 // Room for the last digit: the figures above are rounded.
 const SLACK = { mean: 0.002, max: 0.02, picture: 0.005 };

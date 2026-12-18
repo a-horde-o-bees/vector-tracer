@@ -18,7 +18,8 @@
 //                  least from the directions they come in on. An edge left unpaired costs as much as a pair that turns
 //                  SQ_TURN degrees at each end. If the best pairing still leaves an edge unpaired, or turns one
 //                  further than that, the squeeze is left as the map read it: the bands do not run through it (they
-//                  end in it, at a point or against each other), and what they do there cannot be read.
+//                  end in it, at a point or against each other), and what they do there cannot be read: unless they
+//                  all come in toward one point (spokes), and are drawn as a fan, each ending in a point there.
 //   kept         - if the fine map already joins the bands in the squeeze just as the pairs do, it read them well
 //                  enough (bands about a pixel wide), and it is kept.
 //   drawing      - otherwise the pairs part the squeeze into faces, one color each, and the edges are drawn all at
@@ -38,10 +39,11 @@ const SQ_SIDE = 0.3;           // px either side of an edge where its two colors
 // C: the fine map's color per fine pixel (W x H, UP fine pixels a source pixel); pm, cols, w, h, merge: the picture
 // (premultiplied) and its colors; planarMap and sameColor: from planar.js. Mends C in place; returns the squeezes
 // found, each { px (source pixels in it), coming, pairs, unpaired, read (kept as the map read it), mended }. turn: the
-// most an edge may turn (degrees, SQ_TURN unless given; 0 carries nothing through and leaves every squeeze as read).
+// most an edge may turn (degrees, SQ_TURN unless given; 0 carries nothing through and leaves every squeeze as read,
+// but for a fan: bands that all end in one point end in it whatever is carried through).
 export function mendSqueezes(C, W, H, UP, pm, cols, w, h, merge, planarMap, sameColor, turn = SQ_TURN) {
   const zone = squeezePixels(pm, cols, w, h, merge), out = [];
-  if (!(turn > 0) || !zone.some(v => v)) return out;
+  if (!zone.some(v => v)) return out;
   // the squeeze in fine pixels, SQ_PAD px wider
   const NF = W * H, Z = new Uint8Array(NF), P = SQ_PAD;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!zone[y * w + x]) continue;
@@ -151,7 +153,7 @@ function mendOne(C, W, H, UP, px, ZF, planarMap, sameColor, turn) {
   const take = (i, j) => { if (i >= j) return; const k = how[i][j]; if (k < 0) { unpaired.push(i); take(i + 1, j); return; } pairs.push([ins[i], ins[k]]); pairIdx.push([i, k]); take(i + 1, k); take(k + 1, j); };
   take(0, n);
   res.pairs = pairs.length; res.unpaired = unpaired.length;
-  if (unpaired.length || !pairs.length) return res;
+  if (unpaired.length || !pairs.length) { if (fan(C, W, H, UP, ins, Z, cw, ch, F0x, F0y)) { res.fan = res.mended = true; } return res; }
   // Where the fine map already reads it so, the picture was read clearly enough there and is kept: the band pieces
   // outside the squeeze (one color, 4-connected), joined as the pairs say, are joined the same way by the fine map's
   // regions, no more and no less.
@@ -236,4 +238,57 @@ function mendOne(C, W, H, UP, px, ZF, planarMap, sameColor, turn) {
   for (const i of cells) { const x = i % cw, y = (i - x) / cw; C[(y + F0y) * W + x + F0x] = fcol.get(own.get(i)); }
   res.mended = true;
   return res;
+}
+
+// A fan: bands that all narrow into one point (spokes meeting in the middle, straight or twisting round it the same
+// way). Their edges, carried on from where they come in, all run into that point: the point P and the angle beta
+// (between each edge's way in and its way to P, the same for every edge: straight spokes 0, a spiral's the angle it
+// winds at) are the ones that bring the edges' lines nearest to one point (least squares, beta tried a degree at a
+// time). If they all pass close to it (on average within a fifth of how far they come in from), P is ahead of each
+// and inside the squeeze, and the colors round it go in order (the color after one edge is the color before the
+// next), the squeeze is drawn as the fan: each fine pixel takes the color of the band whose edges are either side of
+// it, going round P, the edges carried on in to P turning as they come in (by as much a pixel of the way in, their
+// middle one), so that, as a curve ending in a point does, each comes into P headed straight at it. Each band so ends
+// in a point, and the points meet at P.
+function fan(C, W, H, UP, ins, Z, cw, ch, F0x, F0y) {
+  const n = ins.length; if (n < 3) return false;
+  const pts = ins.map(e => [e.p[0] * UP, e.p[1] * UP]);
+  let best = null;
+  for (let deg = -80; deg <= 80; deg++) {
+    const b = deg * Math.PI / 180, cb = Math.cos(b), sb = Math.sin(b);
+    let a11 = 0, a12 = 0, a22 = 0, r1 = 0, r2 = 0; const ds = [];
+    for (let i = 0; i < n; i++) { const t = ins[i].t, d = [t[0] * cb - t[1] * sb, t[0] * sb + t[1] * cb]; ds.push(d);
+      const m11 = 1 - d[0] * d[0], m12 = -d[0] * d[1], m22 = 1 - d[1] * d[1], [x, y] = pts[i];
+      a11 += m11; a12 += m12; a22 += m22; r1 += m11 * x + m12 * y; r2 += m12 * x + m22 * y; }
+    const det = a11 * a22 - a12 * a12; if (Math.abs(det) < 1e-9) continue;
+    const P = [(a22 * r1 - a12 * r2) / det, (a11 * r2 - a12 * r1) / det];
+    let e2 = 0, far = 0, ahead = true;
+    for (let i = 0; i < n; i++) { const vx = P[0] - pts[i][0], vy = P[1] - pts[i][1], along = vx * ds[i][0] + vy * ds[i][1];
+      if (along <= 0) ahead = false; e2 += vx * vx + vy * vy - along * along; far += Math.hypot(vx, vy); }
+    const rms = Math.sqrt(e2 / n), mean = far / n;
+    if (ahead && (!best || rms / mean < best.q)) best = { q: rms / mean, P, mean };
+  }
+  if (!best || best.q > 0.2) return false;
+  const [px, py] = best.P, pi = Math.round(py) * cw + Math.round(px);
+  if (px < 0 || py < 0 || px >= cw || py >= ch || !Z[pi]) return false;
+  // each edge: its angle round P, how fast it turns round P on the way in (dtheta/dr), and which of its colors is on
+  // the side going round
+  const es = ins.map((e, i) => { const rx = pts[i][0] - px, ry = pts[i][1] - py, r = Math.hypot(rx, ry), ur = [rx / r, ry / r], ut = [-ur[1], ur[0]];
+    const dr = e.t[0] * ur[0] + e.t[1] * ur[1], dt = e.t[0] * ut[0] + e.t[1] * ut[1], nrm = [-e.t[1], e.t[0]], s = nrm[0] * ut[0] + nrm[1] * ut[1];
+    return { th: Math.atan2(ry, rx), r, a: dt / dr / r, after: s > 0 ? e.a : e.b, before: s > 0 ? e.b : e.a }; });
+  const a = es.map(e => e.a).sort((u, v) => u - v)[n >> 1], TAU = 2 * Math.PI, wrap = v => ((v % TAU) + TAU) % TAU;
+  for (const e of es) e.phi = wrap(e.th - a * e.r);
+  es.sort((u, v) => u.phi - v.phi);
+  for (let i = 0; i < n; i++) if (es[i].after !== es[(i + 1) % n].before) return false;
+  // the squeeze and what it encloses
+  const outside = new Uint8Array(cw * ch), st = [];
+  for (let x = 0; x < cw; x++) for (const y of [0, ch - 1]) { const i = y * cw + x; if (!Z[i] && !outside[i]) { outside[i] = 1; st.push(i); } }
+  for (let y = 0; y < ch; y++) for (const x of [0, cw - 1]) { const i = y * cw + x; if (!Z[i] && !outside[i]) { outside[i] = 1; st.push(i); } }
+  while (st.length) { const i = st.pop(), x = i % cw, y = (i - x) / cw;
+    for (const j of [x > 0 ? i - 1 : -1, x + 1 < cw ? i + 1 : -1, y > 0 ? i - cw : -1, y + 1 < ch ? i + cw : -1]) if (j >= 0 && !Z[j] && !outside[j]) { outside[j] = 1; st.push(j); } }
+  for (let i = 0; i < cw * ch; i++) { if (outside[i]) continue; const x = i % cw, y = (i - x) / cw, rx = x + 0.5 - px, ry = y + 0.5 - py;
+    const phi = wrap(Math.atan2(ry, rx) - a * Math.hypot(rx, ry));
+    let k = n - 1; for (let j = 0; j < n; j++) if (es[j].phi <= phi) k = j;
+    C[(y + F0y) * W + x + F0x] = es[k].after; }
+  return true;
 }

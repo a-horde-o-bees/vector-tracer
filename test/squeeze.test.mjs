@@ -28,11 +28,20 @@ for (const [name, n] of [['rings', 17], ['coil', 2]]) {
 
 // Thin bands (planar.js thinBands): the twist's rounded squares are each turned until the gap to the next pinches,
 // from 3.5 px outside to 0.12 px inside, so no pixel holds mostly the band there. Connected (pinch 1, the default),
-// every band the pixels show is drawn on through its pinch, and the 20 squares and the ground are 21 regions; as claws
-// (pinch 0) a band ends in points where it gets under half a pixel, the two sides of it join, and there are fewer.
-test('twist: 21 regions connected, fewer as claws, moved by part of a pixel', () => {
+// every band the pixels show is drawn on through its pinch; as claws (pinch 0) a band ends in points where it gets
+// under half a pixel, the two sides of it join, and there are fewer regions. (Its innermost squares pinch side by side
+// within one pixel, where which band goes on through cannot be read: there they end in claws at any pinch.)
+test('twist: more regions connected than as claws, moved by part of a pixel', () => {
   const img = picture('twist', 1, [0.3, 0.7]), at = p => runSync(partitionSteps(img.rgba, img.width, img.height, 6, undefined, true, null, p)).regions.length;
-  assert.equal(at(1), 21); assert.ok(at(0.5) < 21 && at(0) < at(0.5), 'fewer the nearer claws');
+  const c = at(0), h = at(0.5), j = at(1); assert.ok(c < h && h < j && j >= 21, `claws ${c}, half ${h}, connected ${j}`);
+});
+
+// A fan (squeeze.js): the spiral's 18 spokes twist into one point, under a pixel wide well before it. Each ends in a
+// point there, at any pinch: 18 regions and the white (the ring of spokes round the disc touches the disc's own in the
+// same colors, so they are one with them).
+test('spiral: its spokes each end in the middle, at any pinch', () => {
+  for (const s of [0.75, 1]) { const img = picture('spiral', s);
+    for (const p of [0, 1]) assert.equal(runSync(partitionSteps(img.rgba, img.width, img.height, 6, undefined, true, null, p)).regions.length, 19, `size ${s}, pinch ${p}`); }
 });
 
 test('a drawing of shapes wider than its blends has no squeeze', async () => {

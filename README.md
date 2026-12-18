@@ -124,7 +124,7 @@ shows its groups side by side.
   (2.5x the noise floor, with the px next to it: the largest miss a best fit may have), largest corner rounding (2.5% of the
   drawing's longer side: wider is a curve; a share, so the same drawing has the same corners at any size), minimum detail (the smallest shape kept, px across; the image's own default) and, for several colors, color
   tolerance (28), Pinch points (a slider, at connect: where bands narrow past what the pixels can show, claws ends them
-  in points, and connect draws every thin band the pixels show and carries stripes too fine for the pixels through) and Simplify (off; for photographs, with its Areas and Colors when on). Each number has
+  in points that meet where the band is narrowest, bands that all narrow into one point end there at any setting, and connect draws every thin band the pixels show and carries stripes too fine for the pixels through) and Simplify (off; for photographs, with its Areas and Colors when on). Each number has
   − and + and takes typed values; Reset puts them back. A change redoes only what it needs
   (fit tolerance: a refit; corner rounding: corners found again, then a refit; the others: a trace again), 350 ms
   after the last step, and keeps each shape's choices wherever they still apply.
