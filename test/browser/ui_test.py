@@ -578,7 +578,7 @@ async def main():
         await pg.evaluate('localStorage.clear()'); await pg.reload()
         await pg.set_input_files('#imageFile', os.path.join(ROOT, 'test/images/bee.png'))
         await pg.wait_for_function("document.getElementById('busyText').textContent.startsWith('Fitting')", timeout=60000)
-        await pg.wait_for_timeout(800); await pg.screenshot(path=f'{SHOTS}/fitting.png')
+        await pg.screenshot(path=f'{SHOTS}/fitting.png')   # (no wait first: the bee's fit can be done in under a second)
         await pg.click('#busyStop'); await ready(pg)
         check(await pg.evaluate('window.__svg()') is not None, 'stopped: every line has a quicker fit')
         check('on' not in (await pg.get_attribute('#sBest', 'class')), 'Best fit all is not lit after a stop')
