@@ -267,8 +267,9 @@ fit done in a worker and the counts below best fit worked out in a worker are ch
 on the page. `node tools/make_svg_fixtures.mjs` re-records the best-fit SVGs and the junctions after a deliberate change of rule. `python3 reference/make_fixtures.py`
 regenerates the fixtures (it needs numpy, OpenCV and Pillow). `tools/measure/` holds the seam and accuracy
 measurements (not part of the suite) and `truth.mjs`, which scores a trace against the drawing it was rendered from
-and against the picture itself: the bee's source SVG and ten Twemoji drawings are in `test/images/` (`SOURCES.md`
-there says where each is from; `render.mjs` draws an image from its source), and `test/truth.test.mjs` holds each
+and against the picture itself: the bee's source SVG, ten Twemoji drawings and eight op-art drawings made by
+`tools/make_opart.mjs` (stripes and rings narrowing to a pixel or less) are in `test/images/` (`SOURCES.md` there says
+where each is from; `render.mjs` draws an image from its source), and `test/truth.test.mjs` holds each
 one's best fit to where it stands. `sizes.mjs` does the same with each drawing drawn at several sizes, moved by
 part of a pixel and mirrored, to show where a rule depends on the picture's size and not on the drawing
 (`test/sizes.test.mjs` holds four drawings at three sizes).

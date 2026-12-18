@@ -33,3 +33,22 @@ Each `<name>.png` is its drawing at 10 px to the unit with a 20 px margin on a w
 percent of a pixel's coverage. A browser's own drawing was not used: Chromium puts curved edges up to 0.16 px inside
 the true curve, which is as large as the errors being measured. The tool's reading of each file was checked against
 Chromium's drawing of it before that (mean difference 0.1 to 1.0 of 765 a pixel, all of it at edges).
+
+## Op art
+
+Eight drawings made for these tests by `tools/make_opart.mjs` (part of this repository, under its license), each
+written as its source SVG and then drawn by `tools/measure/render.mjs` like the Twemoji ones. They try what the
+icons do not: many long curves side by side, stripes that narrow toward a point until they are under a pixel wide
+(the pinch points, where the picture holds only a blend), rings laid over rings and over stripes, and the same edges
+in many colors.
+
+| Image | What it tries |
+|---|---|
+| `spiral` | spokes that twist into a point, under a pixel wide near it; a disc laid over a ring of wider spokes |
+| `tunnel` | ellipses laid one over the next as they twist away, the bands narrowing to under a pixel on one side |
+| `waves` | long upright stripes that bend together, bunching up and spreading out |
+| `fan` | stripes packed about a pixel apart at one end that fan out and bend |
+| `blobs` | three sets of nested wobbly rings laid over each other and over wavy stripes |
+| `colorwaves` | the waves in seven colors on a dark ground |
+| `colortunnel` | rings in many colors laid over each other, sinking away |
+| `rings` | complete rings one inside the next, pressed to one side until each band there is about a pixel wide, never breaking |

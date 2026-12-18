@@ -207,7 +207,11 @@ export class Shape {
   *buildGen() {
     this.begin(); this.sol = {}; this.floor = false; this.lowered = false;
     let tol = this.settle * this.noise;
-    for (;;) { yield* this.table(tol); if (this.solve(tol) || tol >= PRUNE * this.noise) break; tol = Math.min(tol * ESCALATE, PRUNE * this.noise); }
+    let ok = false;
+    for (;;) { yield* this.table(tol); if ((ok = this.solve(tol)) || tol >= PRUNE * this.noise) break; tol = Math.min(tol * ESCALATE, PRUNE * this.noise); }
+    // nothing within the widest cutoff (a piece that must reach a corner placed far off the outline, as where the
+    // two sides of a thin wedge cross a long way past its tip): the least-error outline, however far off
+    if (!ok) { tol = Infinity; yield* this.table(tol); this.solve(tol); }
     this.tolUsed = tol; this.analyse(); this.cache = null; this.built = true;
   }
   build() { for (const _ of this.buildGen()); }

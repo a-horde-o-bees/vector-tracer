@@ -10,6 +10,9 @@ import { sources, sourcePicture, truthOf, row } from '../tools/measure/truth.mjs
 const READ = {
   airplane: [14, 4], bee: [28, 0], compass: [8, 12], gear: [0, 16], house: [14, 19], key: [0, 7],
   owl: [19, 10], rainbow: [10, 14], rocket: [8, 9], sailboat: [8, 12], umbrella: [8, 2],
+  // the op-art drawings (tools/make_opart.mjs)
+  blobs: [67, 52], colortunnel: [21, 0], colorwaves: [56, 58], fan: [2, 45], rings: [0, 0], spiral: [43, 37],
+  tunnel: [12, 0], waves: [0, 60],
 };
 
 // The best fit's figures, held where they stand, so a change that makes any of them worse fails here. A change that
@@ -28,6 +31,15 @@ const HELD = {
   rocket:   { mean: 0.06, max: 0.73, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.301, far: 0 },
   sailboat: { mean: 0.039, max: 0.44, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.161, far: 0 },
   umbrella: { mean: 0.063, max: 0.53, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.227, far: 5 },
+  // the op-art drawings: their pinch points (bands under a pixel or two wide) are where the tracer is weakest
+  blobs:       { mean: 0.069, max: 0.78, off: 0, missed: 1, kink: 0, corner: 0, junction: 1, through: 0, picture: 2.454, far: 485 },
+  colortunnel: { mean: 0.153, max: 2.21, off: 47, missed: 48, kink: 51, corner: 0, junction: 0, through: 13, picture: 4.251, far: 1718 },
+  colorwaves:  { mean: 0.079, max: 0.35, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 1.865, far: 191 },
+  fan:         { mean: 0.124, max: 1.93, off: 29, missed: 33, kink: 20, corner: 0, junction: 0, through: 0, picture: 6.916, far: 2057 },
+  rings:       { mean: 0.1, max: 2.03, off: 26, missed: 26, kink: 40, corner: 0, junction: 0, through: 0, picture: 5.899, far: 1754 },
+  spiral:      { mean: 0.084, max: 4.0, off: 26, missed: 26, kink: 21, corner: 0, junction: 6, through: 0, picture: 3.284, far: 815 },
+  tunnel:      { mean: 0.116, max: 2.16, off: 46, missed: 53, kink: 51, corner: 0, junction: 1, through: 0, picture: 5.999, far: 1493 },
+  waves:       { mean: 0.072, max: 0.63, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 3.112, far: 727 },
 };
 // Room for the last digit: the figures above are rounded.
 const SLACK = { mean: 0.002, max: 0.02, picture: 0.005 };
