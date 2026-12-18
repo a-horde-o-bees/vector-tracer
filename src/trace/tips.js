@@ -116,6 +116,9 @@ export function tipRead(O, a, len, cA, cB, img, base = null) {
   // than TIP_BLUR short of where all but TIP_TAIL of the color past the 1 px station has been met (the blur carries
   // a straight tip's color that far past its point, so there this changes nothing)
   let sTail = s1, acc = 0; for (let i = i1; i < S.length && acc < (1 - TIP_TAIL) * seen; i++) { acc += S[i].w * STEP_S; sTail = S[i].s + STEP_S / 2; }
+  // (and where the color is still met in the last TIP_PAST px read, the reading ended before the point did)
+  let end = 0; for (let i = Math.max(i1, S.length - Math.round(TIP_PAST / STEP_S)); i < S.length; i++) end += S[i].w * STEP_S;
+  if (end > TIP_TAIL * seen) return { far: len + TIP_PAST };
   const C = line('c'), s0 = Math.max(sFall, sTail - TIP_BLUR), c0 = C.p + C.q * s0; if (s0 > len) return { far: s0 + TIP_PAST };
   const pt = (s, t) => [O[0] + a[0] * s + nx * t, O[1] + a[1] * s + ny * t], left = [], right = [], apex = pt(s0, c0);
   for (let i = i0; i < i1; i++) { left.push(pt(S[i].s, S[i].c + S[i].w / 2)); right.push(pt(S[i].s, S[i].c - S[i].w / 2)); }

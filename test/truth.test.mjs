@@ -11,7 +11,7 @@ const READ = {
   airplane: [14, 4], bee: [28, 0], compass: [8, 12], gear: [0, 16], house: [14, 19], key: [0, 7],
   owl: [19, 10], rainbow: [10, 14], rocket: [8, 9], sailboat: [8, 12], umbrella: [8, 2],
   // the op-art drawings (tools/make_opart.mjs)
-  blobs: [67, 52], colortunnel: [21, 0], colorwaves: [56, 58], rings: [0, 0], spiral: [43, 37],
+  blobs: [67, 52], coil: [0, 4], colortunnel: [21, 0], colorwaves: [56, 58], rings: [0, 0], spiral: [43, 37],
 };
 
 // The best fit's figures, held where they stand, so a change that makes any of them worse fails here. A change that
@@ -19,23 +19,24 @@ const READ = {
 // junction, through: findings counted; picture: the fit painted against the image (mean difference a pixel, 0..765);
 // far: pixels over 120 off.
 const HELD = {
-  airplane: { mean: 0.076, max: 0.54, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.235, far: 1 },
-  bee:      { mean: 0.08, max: 0.49, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.81, far: 43 },
-  compass:  { mean: 0.043, max: 0.59, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 6.648, far: 0 },
+  airplane: { mean: 0.077, max: 0.54, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.244, far: 1 },
+  bee:      { mean: 0.08, max: 0.49, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.818, far: 47 },
+  compass:  { mean: 0.043, max: 0.57, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 6.646, far: 0 },
   gear:     { mean: 0.038, max: 0.17, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.106, far: 0 },
   house:    { mean: 0.017, max: 0.18, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.094, far: 0 },
   key:      { mean: 0.072, max: 0.33, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.207, far: 0 },
   owl:      { mean: 0.065, max: 0.42, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.342, far: 46 },
   rainbow:  { mean: 0.063, max: 0.25, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.406, far: 7 },
-  rocket:   { mean: 0.06, max: 0.73, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.301, far: 0 },
-  sailboat: { mean: 0.039, max: 0.44, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.161, far: 0 },
+  rocket:   { mean: 0.062, max: 0.73, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.327, far: 0 },
+  sailboat: { mean: 0.038, max: 1.02, off: 1, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.157, far: 4 },
   umbrella: { mean: 0.063, max: 0.53, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.227, far: 5 },
   // the op-art drawings: their pinch points (bands under a pixel or two wide) are where the tracer is weakest
-  blobs:       { mean: 0.069, max: 0.78, off: 0, missed: 1, kink: 0, corner: 0, junction: 1, through: 0, picture: 2.454, far: 485 },
-  colortunnel: { mean: 0.153, max: 2.21, off: 47, missed: 48, kink: 51, corner: 0, junction: 0, through: 13, picture: 4.251, far: 1718 },
+  blobs:       { mean: 0.068, max: 0.6, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 2.382, far: 403 },
+  coil:        { mean: 0.07, max: 0.38, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 2.271, far: 358 },
+  colortunnel: { mean: 0.071, max: 1.17, off: 2, missed: 11, kink: 2, corner: 0, junction: 0, through: 0, picture: 1.374, far: 318 },
   colorwaves:  { mean: 0.079, max: 0.35, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 1.865, far: 191 },
-  rings:       { mean: 0.1, max: 2.03, off: 26, missed: 26, kink: 40, corner: 0, junction: 0, through: 0, picture: 5.899, far: 1754 },
-  spiral:      { mean: 0.084, max: 4.0, off: 26, missed: 26, kink: 21, corner: 0, junction: 6, through: 0, picture: 3.284, far: 815 },
+  rings:       { mean: 0.026, max: 0.05, off: 0, missed: 0, kink: 0, corner: 0, junction: 0, through: 0, picture: 0.449, far: 0 },
+  spiral:      { mean: 0.059, max: 1.38, off: 6, missed: 0, kink: 0, corner: 0, junction: 4, through: 2, picture: 2.264, far: 316 },
 };
 // Room for the last digit: the figures above are rounded.
 const SLACK = { mean: 0.002, max: 0.02, picture: 0.005 };

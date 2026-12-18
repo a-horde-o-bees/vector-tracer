@@ -1,6 +1,7 @@
 // Pictures that are not clean drawings: saved with lossy compression (noise beside every edge) or softly focused.
 // Their thin shapes have no pixel that passes the strict flatness test, so the labelling judges flatness in a looser
-// way for them (src/trace/regions.js, NOISY), and only for them: a clean drawing is labelled exactly as before.
+// way for them (src/trace/regions.js, NOISY), and only for them: a clean drawing is labelled as it would be without
+// that (its stripes too fine for any pixel to be flat are read the same way in either).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadImage } from './helpers.mjs';
@@ -40,7 +41,7 @@ test('noisy rings 4 px wide: traced without an error', () => {
 test('a clean drawing is labelled the same either way', async () => {
   for (const name of ['compass', 'bee', 'sailboat']) { const png = await loadImage(name), { width: w, height: h, rgba } = png;
     const pm = premultiply(rgba, w, h), core = flatPixels(pm, w, h), cols = palette(pm, core, w, h);
-    const A = label(pm, core, cols, w, h), B = label(pm, core, cols, w, h, true);
+    const A = label(pm, core, cols, w, h, 'thin'), B = label(pm, core, cols, w, h, true);
     assert.deepEqual(B.lab, A.lab, name); assert.deepEqual(B.sec, A.sec, name); assert.deepEqual(B.t, A.t, name); }
 });
 

@@ -36,7 +36,7 @@ Chromium's drawing of it before that (mean difference 0.1 to 1.0 of 765 a pixel,
 
 ## Op art
 
-Five drawings made for these tests by `tools/make_opart.mjs` (part of this repository, under its license), each
+Six drawings made for these tests by `tools/make_opart.mjs` (part of this repository, under its license), each
 written as its source SVG and then drawn by `tools/measure/render.mjs` like the Twemoji ones. They try what the
 icons do not: many long curves side by side, stripes that narrow toward a point until they are under a pixel wide
 (the pinch points, where the picture holds only a blend), rings laid over rings and over stripes, and the same edges
@@ -49,3 +49,4 @@ in many colors.
 | `colorwaves` | long upright stripes in seven colors on a dark ground that bend together, bunching up and spreading out |
 | `colortunnel` | rings in many colors laid over each other, sinking away |
 | `rings` | complete rings one inside the next, pressed to one side until each band there is about a pixel wide, never breaking |
+| `coil` | one arm coiled seven times round, pressed to one side as the rings are: the same bands, but two regions where the rings have seventeen |

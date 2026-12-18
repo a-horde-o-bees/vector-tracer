@@ -67,10 +67,13 @@ export function palette(pm, core, w, h, merge = MERGE) {
 // per pixel: color index, the neighbouring color it blends toward (-1 if none), blend fraction t in [0, 0.5]
 // A pixel that is not flat is a blend of the flat colors near it (those with a flat pixel within 3 px) and takes the
 // nearest of those, so a blend of two colors is never given a third that happens to lie between them.
-// soft (the regions model sets it; the stacked path and the reference do not have it): a pixel also counts as flat
-// when it and its eight neighbours are all the same color to within `merge`. In a soft or noisy picture (a JPEG) a
-// stripe a few px wide has no pixel as even as UNIFORM asks, so only the color beside it had a flat pixel near and
-// stretches of the stripe took that color: a thin white stripe between black ones came out with black bulges.
+// soft (the regions model sets it; the stacked path and the reference do not have it) does two things:
+//  - in a noisy picture, a pixel also counts as flat when it and its eight neighbours are all the same color to
+//    within `merge`. In a soft or noisy picture (a JPEG) a stripe a few px wide has no pixel as even as UNIFORM asks,
+//    so only the color beside it had a flat pixel near and stretches of the stripe took that color: a thin white
+//    stripe between black ones came out with black bulges.
+//  - in any picture, stripes too fine for any pixel of them to be flat are read as blends of their colors (below).
+// soft = 'thin' does the second alone.
 export function label(pm, core, cols, w, h, soft = false, merge = MERGE) {
   const N = w * h, K = cols.length, d = new Float64Array(N * K), lab0 = new Int32Array(N);
   for (let i = 0; i < N; i++) {
@@ -82,7 +85,7 @@ export function label(pm, core, cols, w, h, soft = false, merge = MERGE) {
     lab0[i] = bk;
   }
   const near = new Uint8Array(N * K), m = new Uint8Array(N), flat = new Uint8Array(core);
-  if (soft) {
+  if (soft === true) {
     // A picture with compression noise or a soft focus fails the 3x3 test inside its flat areas, so its thin
     // shapes have no flat pixel at all and would be given to the color beside them. Such a picture is told
     // by how much of its plainly one-colored area (a pixel and its eight neighbours all within `merge` of the
@@ -100,6 +103,33 @@ export function label(pm, core, cols, w, h, soft = false, merge = MERGE) {
     for (let i = 0; i < N; i++) m[i] = lab0[i] === k && flat[i] ? 1 : 0;
     const dm = dilateRect(m, w, h, 3);
     for (let i = 0; i < N; i++) near[i * K + k] = dm[i];
+  }
+  // (soft) Stripes too fine for any pixel of them to be flat: a pixel there may have one color's flat pixels near (the
+  // ground beside the stripes) and not the other's, and would be read as that one color however dark it is. Where a
+  // pixel has one color near and is not it (or none), a color that a pixel within 2 px is (to within UNIFORM) counts
+  // as near too. (A pixel of a clean drawing is a blend of the colors near it, or the one: it is read as before.)
+  const seg = (i, a, b) => {   // how far pixel i is from the nearest blend of colors a and b
+    const A = cols[a], B = cols[b], ab = [0, 1, 2, 3].map(q => B[q] - A[q]), ap = [0, 1, 2, 3].map(q => pm[4 * i + q] - A[q]), den = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2] + ab[3] * ab[3];
+    const u = den > 1e-6 ? Math.max(0, Math.min(1, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2] + ap[3] * ab[3]) / den)) : 0;
+    return Math.hypot(ap[0] - u * ab[0], ap[1] - u * ab[1], ap[2] - u * ab[2], ap[3] - u * ab[3]);
+  };
+  if (soft) for (let i = 0; i < N; i++) {
+    let c = 0, a = -1; for (let k = 0; k < K; k++) if (near[i * K + k]) { c++; a = k; }
+    if (c >= 2 || (c === 1 && d[i * K + a] <= merge)) continue;   // a blend of two colors near it, or the one color near it
+    const x = i % w, y = (i - x) / w;
+    for (let yy = Math.max(0, y - 2); yy <= Math.min(h - 1, y + 2); yy++) for (let xx = Math.max(0, x - 2); xx <= Math.min(w - 1, x + 2); xx++) {
+      const j = yy * w + xx, k = lab0[j]; if (d[j * K + k] <= UNIFORM) { if (!near[i * K + k]) c++; near[i * K + k] = 1; }
+    }
+    if (c >= 2) continue;
+    // Still one color near, and the pixel is not it (or none): in the middle of stripes too fine for any pixel of
+    // them to be one color. It is a blend of that color and the one whose blend with it comes closest to it (or,
+    // with no color near, of the two colors nearest it).
+    a = -1; for (let k = 0; k < K; k++) if (near[i * K + k]) a = k;
+    if (a >= 0 && d[i * K + a] <= merge) continue;
+    if (a < 0) { for (let k = 0; k < K; k++) if (a < 0 || d[i * K + k] < d[i * K + a]) a = k; near[i * K + a] = 1; }
+    let b = -1, bo = Infinity;
+    for (let k = 0; k < K; k++) { if (k === a) continue; const o = seg(i, a, k); if (o < bo) { bo = o; b = k; } }
+    if (b >= 0) near[i * K + b] = 1;
   }
   const lab = new Int32Array(N), sec = new Int32Array(N), t = new Float64Array(N);
   for (let i = 0; i < N; i++) {

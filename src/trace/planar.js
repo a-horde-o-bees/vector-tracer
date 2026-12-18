@@ -2,14 +2,14 @@
 // reference/vector_tracer/planar.py). Not used by the page yet: it is the start of the regions model.
 //
 // Nothing is combined here. Every connected area of one color is a region, and the image is a map:
-//   regions  - connected areas of one color (the one covering most of the image border is the background)
+//   regions  - connected areas of one color (the one covering most of the image border is the background), read in
+//              the map UP times finer than the image, so a stripe a pixel wide is its own region
 //   edges    - the line where two regions meet, traced once and used by both
 //   vertices - the points where three or more regions meet, so where one edge runs into others
 // Every region's outline is a loop of edges, so neighbours match exactly and each vertex is a corner of
 // the regions that end there.
 import { premultiply, flatPixels, palette, label, components, MERGE } from './regions.js';
 import { resizeCubicF32 } from './resize.js';
-import { connectedComponents } from './components.js';
 import { simplifySteps } from './simplify.js';
 
 export const UP = 4;      // the map is cut at this many times the source resolution, so edges are sub-pixel accurate
@@ -30,87 +30,92 @@ export function* partitionSteps(rgba, w, h, minPx = 6, merge = MERGE, soft = tru
     cols = palette(pm, core, w, h, merge); yield;
     ({ lab, sec, t } = label(pm, core, cols, w, h, soft, merge)); yield;
   }
-  const { region, comps } = components(lab, cols.length, w, h, minPx); yield;
+  // specks of a color in the pixels (smaller than minPx) are given to the color around them first: where three colors
+  // meet, the pixel at the point holds some of each and can read as a fourth, or as the one of the three the other
+  // two blend to
+  components(lab, cols.length, w, h, minPx); yield;
   let mn = Infinity, clear = -1; cols.forEach((c, k) => { if (c[3] < mn) { mn = c[3]; clear = k; } }); if (!(mn < 128)) clear = -1;
-  const W = w * UP, H = h * UP, best = new Float32Array(W * H).fill(-1), L = new Int32Array(W * H).fill(-1);
-  const nb = 2 * w + 2 * h - 4, regions = [], cov = new Float64Array(w * h);   // cov: all zero between regions
-  // how much of the image's border each region has
-  const onBorder = new Int32Array(comps.length), edgePx = p => { const i = region[p]; if (i >= 0) onBorder[i]++; };
-  for (let x = 0; x < w; x++) { edgePx(x); if (h > 1) edgePx((h - 1) * w + x); }
-  for (let y = 1; y < h - 1; y++) { edgePx(y * w); if (w > 1) edgePx(y * w + w - 1); }
-  for (let i = 0; i < comps.length; i++) {
-    const c = comps[i]; if (i) yield;
-    regions.push({ color: c.color, area: 0, background: onBorder[i] > 0.5 * nb, clear: c.color === clear });
-    // soft coverage: the region's own pixels, less what each blends away, plus what neighbours blend toward it
+  // How much of each color every pixel holds (its own, less what it blends away, and what it blends toward), drawn
+  // UP times finer, and each fine pixel given the color it holds most of. The regions are then read in the fine map,
+  // not in the pixels: a stripe a pixel wide between two others of the other color has its pixels touching the next
+  // stripe's only at their corners, so read in the pixels every stripe of a color ran into the next (and the stripes
+  // between them were cut). In the fine map the color shows where it is, and each stripe is whole and apart.
+  const K = cols.length, W = w * UP, H = h * UP, best = new Float32Array(W * H).fill(-1), C = new Int32Array(W * H).fill(-1);
+  const cov = new Float32Array(w * h);
+  for (let k = 0; k < K; k++) {
+    yield;
     let y0 = h, y1 = -1, x0 = w, x1 = -1;
-    const [bx0, by0, bx1, by1] = c.bbox, wipe = () => { for (let y = Math.max(by0 - 1, 0); y <= Math.min(by1, h - 1); y++) cov.fill(0, y * w + Math.max(bx0 - 1, 0), y * w + Math.min(bx1, w - 1) + 1); };
-    for (let y = Math.max(by0 - 1, 0); y <= Math.min(by1, h - 1); y++) for (let x = Math.max(bx0 - 1, 0); x <= Math.min(bx1, w - 1); x++) {
-      const p = y * w + x; let v = 0;
-      if (region[p] === i) v = 1 - t[p];
-      else if (sec[p] === c.color) {
+    for (let y = 0, p = 0; y < h; y++) for (let x = 0; x < w; x++, p++) {
+      let v = lab[p] === k ? 1 - t[p] : 0;
+      if (sec[p] === k) {   // a blend toward a color counts only next to a pixel of that color
         let touch = false;
-        for (let dy = -1; dy <= 1 && !touch; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < h && xx >= 0 && xx < w && region[yy * w + xx] === i) { touch = true; break; } }
+        for (let dy = -1; dy <= 1 && !touch; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < h && xx >= 0 && xx < w && lab[yy * w + xx] === k) { touch = true; break; } }
         if (touch) v = t[p];
       }
       cov[p] = v;
       if (v > 0) { if (y < y0) y0 = y; if (y > y1) y1 = y; if (x < x0) x0 = x; if (x > x1) x1 = x; }
     }
-    if (y1 < 0) { wipe(); continue; }
+    if (y1 < 0) continue;
     y0 = Math.max(y0 - 2, 0); y1 = Math.min(y1 + 3, h); x0 = Math.max(x0 - 2, 0); x1 = Math.min(x1 + 3, w);
     const cw = x1 - x0, ch = y1 - y0, crop = new Float32Array(cw * ch);
     for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) crop[y * cw + x] = cov[(y + y0) * w + x + x0];
     const big = resizeCubicF32(crop, cw, ch, UP), BW = cw * UP;
-    for (let y = 0; y < ch * UP; y++) for (let x = 0; x < BW; x++) {
-      const q = (y + y0 * UP) * W + x + x0 * UP, v = big[y * BW + x];
-      if (v > best[q]) { best[q] = v; L[q] = i; }
-    }
-    wipe();
+    for (let y = 0; y < ch * UP; y++) for (let x = 0, q = (y + y0 * UP) * W + x0 * UP; x < BW; x++, q++) { const v = big[y * BW + x]; if (v > best[q]) { best[q] = v; C[q] = k; } }
   }
   yield;
-  // every region in one piece: stray bits go to whatever surrounds them, and a piece as big as the smallest region kept
-  // (minPx source px) becomes a region of its own. Such pieces come from stripes that thin to under a pixel between
-  // wider parts: one area of color at the image's resolution, cut in two in the finer map. Given to what surrounds
-  // them they would paint a whole stripe in its neighbour's color. Each region is looked at within its own box
-  // of the map (kept up to date as bits change hands), not over the whole map: with a thousand regions that is the
-  // difference between seconds and minutes.
-  const box = new Int32Array(4 * comps.length);   // x0, y0, x1, y1 (inclusive) of each region in L
-  const grow = (i, x, y) => { const o = 4 * i; if (x < box[o]) box[o] = x; if (y < box[o + 1]) box[o + 1] = y; if (x > box[o + 2]) box[o + 2] = x; if (y > box[o + 3]) box[o + 3] = y; };
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < comps.length; i++) { box[4 * i] = W; box[4 * i + 1] = H; box[4 * i + 2] = -1; box[4 * i + 3] = -1; }
-    for (let y = 0, q = 0; y < H; y++) for (let x = 0; x < W; x++, q++) if (L[q] >= 0) grow(L[q], x, y);
-    for (let i = 0; i < comps.length; i++) {
-      if (i % 16 === 0) yield;
-      const X0 = box[4 * i], Y0 = box[4 * i + 1], cw = box[4 * i + 2] - X0 + 1, ch = box[4 * i + 3] - Y0 + 1; if (cw <= 0 || ch <= 0) continue;
-      const m = new Uint8Array(cw * ch);
-      for (let y = 0; y < ch; y++) for (let x = 0, q = (y + Y0) * W + X0; x < cw; x++, q++) m[y * cw + x] = L[q] === i ? 1 : 0;
-      const { n, labels, stats } = connectedComponents(m, cw, ch, 4);
-      if (n <= 2) continue;
-      let keep = 1; for (let j = 2; j < n; j++) if (stats[j * 5 + 4] > stats[keep * 5 + 4]) keep = j;
-      const lab = (x, y) => x < X0 || y < Y0 || x >= X0 + cw || y >= Y0 + ch ? 0 : labels[(y - Y0) * cw + x - X0];   // by place in the whole map
-      for (let j = 1; j < n; j++) {
-        if (j === keep) continue;
-        if (stats[j * 5 + 4] >= minPx * UP * UP) {   // its own region, of the same color
-          const id = regions.length; regions.push({ color: regions[i].color, area: 0, background: false, clear: regions[i].clear });
-          for (let y = stats[j * 5 + 1]; y < stats[j * 5 + 1] + stats[j * 5 + 3]; y++) for (let x = stats[j * 5]; x < stats[j * 5] + stats[j * 5 + 2]; x++) if (labels[y * cw + x] === j) L[(y + Y0) * W + x + X0] = id;
-          continue;
-        }
-        const sx0 = stats[j * 5] + X0, sy0 = stats[j * 5 + 1] + Y0, sx1 = sx0 + stats[j * 5 + 2], sy1 = sy0 + stats[j * 5 + 3];
-        const cnt = new Map(); let any = false;
-        for (let y = Math.max(sy0 - 1, 0); y <= Math.min(sy1, H - 1); y++) for (let x = Math.max(sx0 - 1, 0); x <= Math.min(sx1, W - 1); x++) {
-          const q = y * W + x; if (lab(x, y) === j) continue;
-          let touch = false;
-          for (let dy = -1; dy <= 1 && !touch; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < H && xx >= 0 && xx < W && lab(xx, yy) === j) { touch = true; break; } }
-          if (touch) { any = true; cnt.set(L[q], (cnt.get(L[q]) || 0) + 1); }
-        }
-        if (!any) continue;
-        let bl = 0, bc = -1; for (const [l, c] of cnt) if (c > bc || (c === bc && l < bl)) { bc = c; bl = l; }
-        for (let y = sy0; y < sy1; y++) for (let x = sx0; x < sx1; x++) if (lab(x, y) === j) { L[y * W + x] = bl; if (bl >= 0 && bl < comps.length) grow(bl, x, y); }
+  // regions: areas of one color in the fine map, joined along the sides of its fine pixels (not their corners)
+  const { R, n, area } = sameColor(C, W, H); yield;
+  // specks (smaller than minPx source px) go to what they share most of their border with, smallest first
+  const rep = Int32Array.from({ length: n }, (_, i) => i), top = c => { while (rep[c] !== c) c = rep[c] = rep[rep[c]]; return c; };
+  const small = [...Array(n).keys()].filter(c => area[c] < minPx * UP * UP).sort((a, b) => area[a] - area[b] || a - b);
+  if (small.length) {
+    const isSmall = new Uint8Array(n); for (const c of small) isSmall[c] = 1;
+    const pix = new Map(); for (const c of small) pix.set(c, []);
+    for (let q = 0; q < W * H; q++) if (isSmall[R[q]]) pix.get(R[q]).push(q);
+    for (const c of small) {
+      if (top(c) !== c || area[c] >= minPx * UP * UP) continue;
+      const cnt = new Map();
+      for (const q of pix.get(c)) {
+        const x = q % W, nb = [x > 0 ? q - 1 : -1, x + 1 < W ? q + 1 : -1, q >= W ? q - W : -1, q + W < W * H ? q + W : -1];
+        for (const o of nb) { if (o < 0) continue; const r = top(R[o]); if (r !== c) cnt.set(r, (cnt.get(r) || 0) + 1); }
       }
+      let to = -1, bc = 0; for (const [r, m] of cnt) if (m > bc || (m === bc && r < to)) { bc = m; to = r; }
+      if (to < 0) continue;
+      rep[c] = to; area[to] += area[c];
+      if (isSmall[to]) pix.get(to).push(...pix.get(c));
     }
+    yield;
   }
-  const counts = new Float64Array(regions.length); for (let q = 0; q < W * H; q++) if (L[q] >= 0) counts[L[q]]++;
-  regions.forEach((r, i) => { r.area = counts[i] / UP / UP; });
+  // numbered by color, then by where each first appears scanning the map
+  const firstAt = new Int32Array(n).fill(-1);
+  for (let q = 0; q < W * H; q++) { const r = top(R[q]); if (firstAt[r] < 0) firstAt[r] = q; }
+  const roots = [...Array(n).keys()].filter(c => top(c) === c).sort((a, b) => (C[firstAt[a]] - C[firstAt[b]]) || (firstAt[a] - firstAt[b]));
+  const id = new Int32Array(n).fill(-1); roots.forEach((r, i) => { id[r] = i; });
+  const L = new Int32Array(W * H), counts = new Float64Array(roots.length), border = new Float64Array(roots.length);
+  for (let q = 0; q < W * H; q++) { const r = id[top(R[q])]; L[q] = r; counts[r]++; }
+  for (let x = 0; x < W; x++) { border[L[x]]++; if (H > 1) border[L[(H - 1) * W + x]]++; }
+  for (let y = 1; y < H - 1; y++) { border[L[y * W]]++; if (W > 1) border[L[y * W + W - 1]]++; }
+  const nb = 2 * W + 2 * H - 4;
+  const regions = roots.map((r, i) => ({ color: C[firstAt[r]], area: counts[i] / UP / UP, background: border[i] > 0.5 * nb, clear: C[firstAt[r]] === clear }));
   return { L, W, H, regions, cols, simplified: simplified && { areas: simplified.areas, colors: simplified.colors, most: simplified.most } };
+}
+
+// Areas of one value in a map (C, W x H), joined along the sides of its cells. Returns { R (area of each cell), n,
+// area (cells in each) }.
+function sameColor(C, W, H) {
+  const N = W * H, R = new Int32Array(N), parent = [0];
+  const find = a => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+  for (let y = 0, q = 0; y < H; y++) for (let x = 0; x < W; x++, q++) {
+    const c = C[q]; let l = 0;
+    if (x > 0 && C[q - 1] === c) l = find(R[q - 1]);
+    if (y > 0 && C[q - W] === c) { const u = find(R[q - W]); if (!l) l = u; else if (u !== l) { if (u < l) { parent[l] = u; l = u; } else parent[u] = l; } }
+    if (!l) { l = parent.length; parent.push(l); }
+    R[q] = l;
+  }
+  const rank = new Int32Array(parent.length).fill(-1); let n = 0;
+  for (let q = 0; q < N; q++) { const r = find(R[q]); if (rank[r] < 0) rank[r] = n++; R[q] = rank[r]; }
+  const area = new Float64Array(n); for (let q = 0; q < N; q++) area[R[q]]++;
+  return { R, n, area };
 }
 
 // Edges and vertices of a label map. Returns { vertices: [[x, y]] (source px),

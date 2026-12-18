@@ -73,6 +73,20 @@ const DESIGNS = {
       return out;
     },
   },
+  // One black arm coiled seven times round, pressed toward one side as the rings are: the same bands, the same
+  // squeeze, but two regions in all (the arm and the white running between its turns, out to the ground) where the
+  // rings have sixteen. Across the squeeze nothing tells the two apart; only following each band all the way round
+  // does. Edge k (k = 0, 1, 2, ... inward along any line out from the middle) is where ring k's would be, so on the
+  // left every band is about a pixel wide, as there.
+  coil: {
+    what: 'one arm coiled seven times round, pressed toward one side until each band is about a pixel wide there',
+    shapes() {
+      const gap = 0.11, T = 7 * TAU;
+      // the arm's outer edge at angle a (k = a / pi) and its inner edge (k one more)
+      const E = d => a => { const k = a / Math.PI + d, r = 16.5 - 0.95 * k; return [2.5 + gap * k + r + r * Math.cos(a), 18 + 0.04 * k + r * Math.sin(a)]; };
+      return [pathEl('#111', band(t => E(0)(T * t), t => E(1)(T * t), 56))];
+    },
+  },
   // Wavy level stripes, and on them three sets of wobbly rings laid one inside the next, the sets overlapping.
   blobs: {
     what: 'nested wobbly rings laid over each other and over wavy stripes',
