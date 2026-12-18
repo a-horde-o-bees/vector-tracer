@@ -11,6 +11,7 @@
 import { premultiply, flatPixels, palette, label, components, MERGE } from './regions.js';
 import { resizeCubicF32 } from './resize.js';
 import { simplifySteps } from './simplify.js';
+import { mendSqueezes } from './squeeze.js';
 
 export const UP = 4;      // the map is cut at this many times the source resolution, so edges are sub-pixel accurate
 
@@ -21,12 +22,12 @@ export function partition(rgba, w, h, minPx = 6, soft = false) { const g = parti
 // simplify: { areas, colors } for a picture that is not flat colors (simplify.js); its areas have no blended edge
 // pixels to read, so their borders run along the pixels' own edges
 export function* partitionSteps(rgba, w, h, minPx = 6, merge = MERGE, soft = true, simplify = null) {   // merge: the color tolerance (regions.js MERGE); soft: see regions.js label
-  let cols, lab, sec, t, simplified = null;
+  let cols, lab, sec, t, simplified = null, pm = null;
   if (simplify) {
     simplified = yield* simplifySteps(rgba, w, h, minPx, merge, simplify);
     ({ cols, lab } = simplified); sec = new Int32Array(w * h).fill(-1); t = new Float64Array(w * h);
   } else {
-    const pm = premultiply(rgba, w, h), core = flatPixels(pm, w, h); yield;
+    pm = premultiply(rgba, w, h); const core = flatPixels(pm, w, h); yield;
     cols = palette(pm, core, w, h, merge); yield;
     ({ lab, sec, t } = label(pm, core, cols, w, h, soft, merge)); yield;
   }
@@ -63,6 +64,8 @@ export function* partitionSteps(rgba, w, h, minPx = 6, merge = MERGE, soft = tru
     for (let y = 0; y < ch * UP; y++) for (let x = 0, q = (y + y0 * UP) * W + x0 * UP; x < BW; x++, q++) { const v = big[y * BW + x]; if (v > best[q]) { best[q] = v; C[q] = k; } }
   }
   yield;
+  // stripes too fine for the pixels: drawn through between the places their edges come in (squeeze.js)
+  if (pm) { mendSqueezes(C, W, H, UP, pm, cols, w, h, merge, planarMap, sameColor); yield; }
   // regions: areas of one color in the fine map, joined along the sides of its fine pixels (not their corners)
   const { R, n, area } = sameColor(C, W, H); yield;
   // specks (smaller than minPx source px) go to what they share most of their border with, smallest first
